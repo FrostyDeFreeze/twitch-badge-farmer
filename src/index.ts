@@ -87,7 +87,7 @@ async function main() {
 		process.once('SIGTERM', stop)
 
 		try {
-			await generateToken(configPath, controller.signal, log)
+			await generateToken(configPath, controller.signal, log, lang)
 		} finally {
 			process.off('SIGINT', stop)
 			process.off('SIGTERM', stop)

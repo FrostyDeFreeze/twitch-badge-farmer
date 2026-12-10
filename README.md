@@ -141,7 +141,7 @@ You can combine `--debug` and `--config` with a mode, for example:
 .\badge-farmer.exe --list --debug --config account.json
 ```
 
-To keep a language without the option, add `"lang": "ru"` to `config.json`. Debug lines stay in English.
+To keep a language without the option, add `"lang": "ru"` to `config.json`, or sign in with `--gen-token --lang ru`, which saves it. Debug lines stay in English.
 
 To set up a separate configuration file, run `.\badge-farmer.exe --gen-token --config account.json`.
 

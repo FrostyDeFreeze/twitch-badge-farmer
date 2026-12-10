@@ -26,9 +26,9 @@ import { setTimeout as pause } from 'node:timers/promises'
 import { readConfig, validateConfig } from './config.ts'
 import { fetchJson, fetchResponse } from './fetch.ts'
 import { createLogger } from './logger.ts'
-import { t } from './messages.ts'
+import { t, type Language } from './messages.ts'
 
-export async function generateToken(configPath: string, signal?: AbortSignal, log = createLogger()) {
+export async function generateToken(configPath: string, signal?: AbortSignal, log = createLogger(), lang?: Language) {
 	const clientId = typeof example?.client_id === 'string' ? example.client_id.trim() : ''
 
 	if (!clientId) throw new Error('Config | config.example.json has no Client ID')
@@ -164,7 +164,7 @@ export async function generateToken(configPath: string, signal?: AbortSignal, lo
 		throw new Error('Config | Authorized account differs from config | Sign in with the original account')
 	}
 
-	const config = { ...existing, ...validateConfig({ id: user.id, login: user.login, client_id: clientId, token }) }
+	const config = { ...existing, ...validateConfig({ id: user.id, login: user.login, client_id: clientId, token }), ...(lang && { lang }) }
 	const temp = configPath + '.' + randomUUID() + '.tmp'
 
 	signal?.throwIfAborted()

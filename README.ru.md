@@ -141,7 +141,7 @@ bun run gen-token
 .\badge-farmer.exe --list --debug --config account.json
 ```
 
-Чтобы не указывать язык при каждом запуске, добавь `"lang": "ru"` в `config.json`. Отладочные строки остаются на английском.
+Чтобы не указывать язык при каждом запуске, добавь `"lang": "ru"` в `config.json` или войди через `--gen-token --lang ru`: язык сохранится в настройках. Отладочные строки остаются на английском.
 
 Чтобы создать отдельный файл конфигурации, выполни `.\badge-farmer.exe --gen-token --config account.json`.
 
