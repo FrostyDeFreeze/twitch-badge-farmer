@@ -12,12 +12,12 @@ Download a ready-to-run version from [Releases](https://github.com/FrostyDeFreez
 
 Open the latest release and download the archive for your system from **Assets**.
 
-| System                   | Download                        |
-| ------------------------ | ------------------------------- |
-| Windows x64              | badge-farmer-windows-x64.zip    |
-| Linux x64                | badge-farmer-linux-x64.tar.gz   |
-| macOS with Apple Silicon | badge-farmer-macos-arm64.tar.gz |
-| macOS with an Intel chip | badge-farmer-macos-x64.tar.gz   |
+| System                   | Download                               |
+| ------------------------ | -------------------------------------- |
+| Windows x64              | badge-farmer-vX.Y.Z-windows-x64.zip    |
+| Linux x64                | badge-farmer-vX.Y.Z-linux-x64.tar.gz   |
+| macOS with Apple Silicon | badge-farmer-vX.Y.Z-macos-arm64.tar.gz |
+| macOS with an Intel chip | badge-farmer-vX.Y.Z-macos-x64.tar.gz   |
 
 Extract the archive into a folder where you want to keep the program and its settings.
 

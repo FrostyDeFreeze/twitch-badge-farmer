@@ -12,12 +12,12 @@
 
 Открой последний релиз и скачай архив для своей системы из раздела **Assets**.
 
-| Система                   | Архив                           |
-| ------------------------- | ------------------------------- |
-| Windows x64               | badge-farmer-windows-x64.zip    |
-| Linux x64                 | badge-farmer-linux-x64.tar.gz   |
-| macOS с Apple Silicon     | badge-farmer-macos-arm64.tar.gz |
-| macOS с процессором Intel | badge-farmer-macos-x64.tar.gz   |
+| Система                   | Архив                                  |
+| ------------------------- | -------------------------------------- |
+| Windows x64               | badge-farmer-vX.Y.Z-windows-x64.zip    |
+| Linux x64                 | badge-farmer-vX.Y.Z-linux-x64.tar.gz   |
+| macOS с Apple Silicon     | badge-farmer-vX.Y.Z-macos-arm64.tar.gz |
+| macOS с процессором Intel | badge-farmer-vX.Y.Z-macos-x64.tar.gz   |
 
 Распакуй архив в папку, где хочешь хранить программу и её настройки.
 

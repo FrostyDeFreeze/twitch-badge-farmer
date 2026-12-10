@@ -57,14 +57,19 @@ jobs:
             - name: Check executable
               run: ./dist/${{ matrix.binary }} --help
 
+            # the version in the archive name keeps downloads of different releases apart
+            - name: Name archive
+              id: archive
+              run: echo "name=badge-farmer-v$(bun -e "console.log(require('./package.json').version)")-${{ matrix.platform }}" >> "$GITHUB_OUTPUT"
+
             - name: Package Windows executable
               if: runner.os == 'Windows'
               shell: pwsh
-              run: Compress-Archive -LiteralPath dist/badge-farmer.exe -DestinationPath dist/badge-farmer-windows-x64.zip
+              run: Compress-Archive -LiteralPath dist/badge-farmer.exe -DestinationPath dist/${{ steps.archive.outputs.name }}.zip
 
             - name: Package Unix executable
               if: runner.os != 'Windows'
-              run: tar -czf dist/badge-farmer-${{ matrix.platform }}.tar.gz -C dist badge-farmer
+              run: tar -czf dist/${{ steps.archive.outputs.name }}.tar.gz -C dist badge-farmer
 
             - name: Upload build
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

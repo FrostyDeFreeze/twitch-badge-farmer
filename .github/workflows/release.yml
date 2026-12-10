@@ -64,12 +64,14 @@ jobs:
             - name: Generate checksums
               id: checksums
               working-directory: release
+              env:
+                  RELEASE_TAG: ${{ github.ref_name }}
               run: |
                   sha256sum \
-                    badge-farmer-windows-x64.zip \
-                    badge-farmer-linux-x64.tar.gz \
-                    badge-farmer-macos-arm64.tar.gz \
-                    badge-farmer-macos-x64.tar.gz > SHA256SUMS
+                    "badge-farmer-$RELEASE_TAG-windows-x64.zip" \
+                    "badge-farmer-$RELEASE_TAG-linux-x64.tar.gz" \
+                    "badge-farmer-$RELEASE_TAG-macos-arm64.tar.gz" \
+                    "badge-farmer-$RELEASE_TAG-macos-x64.tar.gz" > SHA256SUMS
 
             - name: Publish verified files
               id: publish-release
