@@ -135,6 +135,7 @@ export class Collector {
 	idleMessage = ''
 	skippedMessages = new Set<string>()
 	waitingSelections = new Set<string>()
+	windowNotices = new Set<string>()
 	catalogMessage = ''
 	constructor({ config, signal, twitch, state, save, log = createLogger({ token: config.token }), now = Date.now }: CollectorOptions) {
 		this.config = config
@@ -257,7 +258,6 @@ export class Collector {
 		} else {
 			const reasons: Partial<Record<AttemptStatus, string>> = {
 				waiting: 'No eligible live stream',
-				'waiting-day': "Today's viewing done",
 				'waiting-progress': 'Waiting for Twitch daily progress',
 				'not-counted': 'Twitch did not count the viewing',
 				unconfirmed: 'Viewing done, but Twitch has not granted the badge',
@@ -266,13 +266,12 @@ export class Collector {
 			}
 			const next = !deferMs
 				? ''
-				: status === 'waiting-day'
-					? 'Next window at ' + clock(now + deferMs)
-					: (status === 'waiting-progress' ? 'Checking again in ' : status === 'not-counted' ? 'Skipped for ' : 'Retrying in ') +
-						duration(deferMs)
+				: (status === 'waiting-progress' ? 'Checking again in ' : status === 'not-counted' ? 'Skipped for ' : 'Retrying in ') +
+					duration(deferMs)
 			const message = [task.title, reasons[status] || status, next].filter(Boolean).join(' | ')
 
-			if (['error', 'unconfirmed', 'not-counted'].includes(status)) this.log.warn(message)
+			if (status === 'waiting-day') this.noteWindow(task, now + deferMs)
+			else if (['error', 'unconfirmed', 'not-counted'].includes(status)) this.log.warn(message)
 			// waiting is reported once when the queue becomes idle
 			else if (status !== 'waiting') this.log.log({ tag: 'WAIT', message })
 			this.log.debug(`[VIEWING] ${task.key} | Stopped: ${status}`)
@@ -389,6 +388,19 @@ export class Collector {
 		return delay
 	}
 
+	// a daily badge resting until its next window is reported once per window
+	noteWindow(task: Task, at: number) {
+		const message =
+			at === task.daily?.windowEndsAt
+				? `${task.title} | Today's viewing done | Next window at ${clock(at)}`
+				: `${task.title} | Reward opens at ${clock(at)}`
+
+		if (this.windowNotices.has(message)) return
+
+		this.windowNotices.add(message)
+		this.log.log({ tag: 'WAIT', message })
+	}
+
 	async step() {
 		const started = this.now()
 
@@ -462,6 +474,12 @@ export class Collector {
 		}
 
 		if (!this.active) {
+			for (const task of tasks) {
+				const at = nextWindowAt(task, now, this.state.attempts[task.key])
+
+				if (at !== null) this.noteWindow(task, at)
+			}
+
 			const available = tasks.filter(task => {
 				const attempt = this.state.attempts[task.key]
 				const deferred = attempt?.status === 'waiting-day' || attempt?.status === 'waiting-progress' ? 0 : attempt?.deferUntil || 0
@@ -486,17 +504,11 @@ export class Collector {
 
 				// badges waiting for a live stream are checked every interval, a daily window does not hold them
 				return this.idle(
-					[
-						tasks.some(task => feasible(task, now, this.state.attempts[task.key]))
-							? 'No eligible live streams'
-							: tasks.length
-								? 'Not enough time left for available badges'
-								: 'No badges to collect',
-						next === null ? '' : 'Next daily window at ' + clock(next),
-						'Checking again in ' + duration(IDLE_INTERVAL)
-					]
-						.filter(Boolean)
-						.join(' | '),
+					(tasks.some(task => feasible(task, now, this.state.attempts[task.key]))
+						? 'No eligible live streams'
+						: tasks.length
+							? 'Not enough time left for available badges'
+							: 'No badges to collect') + ` | Checking again in ${duration(IDLE_INTERVAL)}`,
 					delay
 				)
 			}
