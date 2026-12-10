@@ -45,6 +45,7 @@ const QUERIES: Partial<Record<keyof GqlData, string>> = {
 
 // channel reward groups are shared by every badge searched in one selection pass
 const CHANNEL_REWARDS_TTL = 300_000
+const DISCOVERY_CATEGORIES = 6
 
 const REWARD_FIELDS = `id track lane
  progressCriteria { requirementType requirements { minutesWatched subs turboSubs }
@@ -228,7 +229,7 @@ export class Twitch {
 		return new Set(badges.map(badge => badge.setID + ':' + badge.version))
 	}
 
-	async streams(task: Task) {
+	async streams(task: Pick<Task, 'channels' | 'categoryIds'>) {
 		const batches = (values: string[]) =>
 			values.length ? Array.from({ length: Math.ceil(values.length / 100) }, (_, index) => values.slice(index * 100, index * 100 + 100)) : [[]]
 		const result = new Map<string, Stream>()
@@ -348,6 +349,23 @@ export class Twitch {
 
 		// the catalog's free Drop may count on a Drops-enabled stream even though no channel shows it
 		return trial && !task.days && !expectedDrop ? { ...trial, drop: null } : null
+	}
+
+	// daily reward campaigns describe new events before the catalog does; a campaign may be limited to some categories,
+	// so the most watched stream of each leading category is asked
+	async discoverRewards() {
+		const leaders = new Map<string, Stream>()
+		const found = new Map<string, Campaign>()
+
+		for (const stream of await this.streams({ channels: [], categoryIds: [] })) {
+			if (leaders.size < DISCOVERY_CATEGORIES && !leaders.has(stream.game_id)) leaders.set(stream.game_id, stream)
+		}
+
+		for (const stream of leaders.values()) {
+			for (const campaign of (await this.channelCampaigns(stream.user_id)) ?? []) found.set(campaign.id, campaign)
+		}
+
+		return [...found.values()]
 	}
 
 	async channelCampaigns(channelID: string) {

@@ -95,15 +95,16 @@ async function main() {
 
 	if (mode === 'list') {
 		const twitch = new Twitch(config, controller.signal, log)
-		const [catalog, globals, owned, campaigns] = await Promise.all([
+		const [catalog, globals, owned, campaigns, discovered] = await Promise.all([
 			fetchJson('https://api.streamdatabase.com/events', { signal: controller.signal, label: 'StreamDatabase' }),
 			twitch.globalBadges(),
 			twitch.badges(),
-			twitch.inventory()
+			twitch.inventory(),
+			twitch.discoverRewards()
 		])
 
 		const now = Date.now()
-		const { tasks, skipped } = buildTasks(catalog, owned, now, globals, campaigns)
+		const { tasks, skipped } = buildTasks(catalog, owned, now, globals, campaigns, discovered)
 
 		console.table(
 			tasks.map(task => ({

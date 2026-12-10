@@ -5,7 +5,7 @@ import { clock, createLogger, duration, type Logger } from './logger.ts'
 interface CollectorOptions {
 	config: Config
 	signal?: AbortSignal | undefined
-	twitch: Pick<Twitch, 'globalBadges' | 'badges' | 'inventory' | 'selectStream' | 'dropProgress' | 'watch' | 'playback'>
+	twitch: Pick<Twitch, 'globalBadges' | 'badges' | 'inventory' | 'discoverRewards' | 'selectStream' | 'dropProgress' | 'watch' | 'playback'>
 	state: CollectorState
 	save: (state: CollectorState) => Promise<void>
 	log?: Logger
@@ -126,6 +126,7 @@ export class Collector {
 	catalog: unknown
 	globals: Map<string, GlobalBadge>
 	dropCampaigns: Campaign[]
+	discovered: Campaign[] = []
 	owned: Set<string>
 	active: ActiveTask | null
 	nextDropsInventory = 0
@@ -207,15 +208,24 @@ export class Collector {
 			this.nextCatalog = now + CATALOG_INTERVAL
 
 			try {
-				const [data, globals] = await Promise.all([
+				const [data, globals, discovered] = await Promise.all([
 					fetchJson('https://api.streamdatabase.com/events', { signal: this.signal, label: 'StreamDatabase' }),
-					this.twitch.globalBadges()
+					this.twitch.globalBadges(),
+					// discovery only adds events the catalog has not described yet, so its failure keeps the previous result
+					this.twitch.discoverRewards().catch(error => {
+						if (!(error instanceof Error) || error.fatal || this.signal?.aborted) throw error
+
+						this.log.debug('[TWITCH] Reward discovery failed | ' + error.message)
+
+						return this.discovered
+					})
 				])
 
-				const { tasks, skipped } = buildTasks(data, this.owned, now, globals, this.dropCampaigns)
+				const { tasks, skipped } = buildTasks(data, this.owned, now, globals, this.dropCampaigns, discovered)
 
 				this.catalog = data
 				this.globals = globals
+				this.discovered = discovered
 				const message = `Found ${tasks.length} available badge${tasks.length === 1 ? '' : 's'}`
 
 				if (message !== this.catalogMessage) {
@@ -418,7 +428,7 @@ export class Collector {
 			return 0
 		}
 
-		const { tasks } = buildTasks(this.catalog, this.owned, now, this.globals, this.dropCampaigns)
+		const { tasks } = buildTasks(this.catalog, this.owned, now, this.globals, this.dropCampaigns, this.discovered)
 
 		// Twitch remains the source of truth, so attempts of earned, expired or vanished badges are dropped
 		for (const key of Object.keys(this.state.attempts)) {

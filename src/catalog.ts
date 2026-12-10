@@ -1,4 +1,4 @@
-import type { Campaign, Drop, DropProgress, GlobalBadge, Task } from './types.ts'
+import type { Campaign, Drop, DropProgress, GlobalBadge, RewardGroup, Task } from './types.ts'
 import { dailyProgress, matchesReward, rewardBadges } from './rewards.ts'
 
 interface Dates {
@@ -205,6 +205,35 @@ export function dropCandidates<T extends { drop: Drop }>(task: Task, matches: T[
 	return exact.length || matches.length !== 1 ? exact : matches
 }
 
+// the catalog lists a new event before it fills in its dates or minutes
+function incomplete(availability: Availability, event: Dates) {
+	return (
+		!(availability.start_at_date || event.start_at_date) ||
+		!(availability.end_at_date || event.end_at_date) ||
+		!!availability.objectives?.some(group => group.some(objective => objective.type === 'twitch_watch' && objective.minutes == null))
+	)
+}
+
+// the only daily group of a badge, the inventory's progress before a channel's
+function twitchGroup(key: string, inventory: Campaign[], discovered: Campaign[], now: number) {
+	const found = new Map<string, { campaign: Campaign; group: RewardGroup; progress: DropProgress; listed: boolean }>()
+
+	for (const [campaigns, listed] of [
+		[inventory, true],
+		[discovered, false]
+	] as const) {
+		for (const campaign of campaigns) {
+			for (const group of campaign.rewardGroups ?? []) {
+				const progress = dailyProgress(group, key, now)
+
+				if (progress && !found.has(group.id)) found.set(group.id, { campaign, group, progress, listed })
+			}
+		}
+	}
+
+	return found.size === 1 ? [...found.values()][0] : undefined
+}
+
 function useTwitchMinutes(task: Task, minutes: number) {
 	if (minutes === task.minutes) return
 
@@ -217,7 +246,8 @@ export function buildTasks(
 	owned = new Set<string>(),
 	now = Date.now(),
 	globals = new Map<string, GlobalBadge>(),
-	campaigns: Campaign[] = []
+	campaigns: Campaign[] = [],
+	discovered: Campaign[] = []
 ) {
 	if (!data || typeof data !== 'object' || !('data' in data) || !Array.isArray(data.data))
 		throw new Error('StreamDatabase | Unsupported response format')
@@ -243,10 +273,22 @@ export function buildTasks(
 				continue
 			}
 
+			const keep = (task: Task, total: number) => {
+				const previous = tasks.get(key)
+				// availabilities are compared by the catalog's own numbers
+				const best = previous ? (previous.catalogMinutes ?? previous.minutes) * (previous.days ?? 1) : Infinity
+
+				if (total < best || (total === best && task.endAt < previous!.endAt)) tasks.set(key, task)
+			}
+
 			for (const availability of badge.availability) {
 				try {
-					const startAt = dateAt(availability, event, 'start', false)
-					const endAt = dateAt(availability, event, 'end', true)
+					// Twitch's daily group stands in until the catalog describes the event
+					const twitch = incomplete(availability, event) ? twitchGroup(key, campaigns, discovered, now) : undefined
+					const startAt = twitch ? Date.parse(twitch.campaign.startAt ?? '') : dateAt(availability, event, 'start', false)
+					const endAt = twitch ? Date.parse(twitch.campaign.endAt ?? '') : dateAt(availability, event, 'end', true)
+
+					if (!Number.isFinite(startAt) || !Number.isFinite(endAt)) throw new Error('Missing availability dates')
 
 					if (startAt >= endAt) throw new Error('Invalid availability window')
 					if (now >= endAt) continue
@@ -261,6 +303,37 @@ export function buildTasks(
 					}
 
 					if (now < startAt) throw new Error('Event has not started')
+
+					if (twitch) {
+						if (availability.cost !== 'free') throw new Error('Paid or unknown cost')
+
+						const { campaign, group, progress, listed } = twitch
+						// shortcut: any live stream is checked for the group, which may take many channel lookups; a catalog's categories narrow it
+						const task: Task = {
+							key,
+							title,
+							rewardNames: names,
+							availabilityId: availability._id,
+							minutes: progress.requiredMinutesWatched,
+							days: progress.daily!.requiredDays,
+							startAt,
+							endAt,
+							categoryIds: [],
+							categoryNames: [],
+							channels: []
+						}
+
+						// a group only seen on a channel is looked up there again, as Twitch lists it in the inventory after the first minutes
+						if (listed) {
+							task.drop = { id: group.id, campaignId: campaign.id, kind: 'reward-group' }
+							task.serverMinutes = progress.currentMinutesWatched
+							task.daily = progress.daily!
+						}
+
+						keep(task, task.minutes * task.days!)
+
+						continue
+					}
 
 					const rewards = campaigns
 						.filter(
@@ -322,13 +395,7 @@ export function buildTasks(
 						useTwitchMinutes(task, reward.progress.requiredMinutesWatched)
 					}
 
-					const previous = tasks.get(key)
-					// availabilities are compared by the catalog's own numbers
-					const total = previous ? (previous.catalogMinutes ?? previous.minutes) * (previous.days ?? 1) : Infinity
-
-					if (minutes * days < total || (minutes * days === total && endAt < previous!.endAt)) {
-						tasks.set(key, task)
-					}
+					keep(task, minutes * days)
 				} catch (error) {
 					if (!(error instanceof Error)) throw error
 

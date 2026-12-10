@@ -21,7 +21,8 @@ export function dailyProgress(group: RewardGroup, key: string, now = Date.now())
 	const repeats = criteria?.repeatableConfig
 	const repeatable = repeats?.repeatableTimes
 	const badges = rewardBadges(group)
-	const pooled = group.rewards?.[0]?.distributionType === 'POOL'
+	// a pool either hands out one badge per day or grants its only badge once all repeats are done
+	const perDay = group.rewards?.[0]?.distributionType === 'POOL' && repeats?.shouldCompleteAllRepeatsToEarn === false
 
 	if (
 		!badges.includes(key) ||
@@ -34,13 +35,11 @@ export function dailyProgress(group: RewardGroup, key: string, now = Date.now())
 		typeof repeatable !== 'number' ||
 		!Number.isSafeInteger(repeatable) ||
 		repeats?.resetIntervalSeconds !== 86400 ||
-		(pooled
-			? repeats.shouldCompleteAllRepeatsToEarn !== false || badges.length !== repeatable
-			: repeats.shouldCompleteAllRepeatsToEarn !== true || repeatable <= 1)
+		(perDay ? badges.length !== repeatable : repeats.shouldCompleteAllRepeatsToEarn !== true || repeatable <= 1 || badges.length !== 1)
 	)
 		return null
 
-	const days = pooled ? badges.indexOf(key) + 1 : repeatable
+	const days = perDay ? badges.indexOf(key) + 1 : repeatable
 	const self = group.self
 
 	if (!self || self.hasPreconditionsMet !== true || !['IN_PROGRESS', 'CLAIMABLE', 'CLAIMED', 'FULFILLED'].includes(self.status)) return null
@@ -75,7 +74,7 @@ export function dailyProgress(group: RewardGroup, key: string, now = Date.now())
 		requiredMinutesWatched: minutes,
 		hasPreconditionsMet: true,
 		// a pool's earned reward may belong to an earlier day
-		isClaimed: ['CLAIMED', 'FULFILLED'].includes(self.status) || (!pooled && !!self.earnedReward),
+		isClaimed: ['CLAIMED', 'FULFILLED'].includes(self.status) || (!perDay && !!self.earnedReward),
 		daily: {
 			requiredDays: days,
 			completedDays: Math.min(self.grantCount, days),
