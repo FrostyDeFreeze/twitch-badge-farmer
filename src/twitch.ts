@@ -265,7 +265,10 @@ export class Twitch {
 		return [...result.values()].sort((left, right) => (right.viewer_count || 0) - (left.viewer_count || 0))
 	}
 
-	async selectStream(task: Task, { exclude = new Set(), drop: expectedDrop, inventory = [] }: StreamOptions = {}): Promise<SelectedStream | null> {
+	async selectStream(
+		task: Task,
+		{ exclude = new Set(), drop: expectedDrop, inventory = [] }: StreamOptions = {}
+	): Promise<SelectedStream | { opensAt: number; drop?: never } | null> {
 		const streams = await this.streams(task)
 		let trial: Stream | undefined
 
@@ -301,7 +304,7 @@ export class Twitch {
 				if (opensAt > Date.now()) {
 					this.log.debug(`[VIEWING] ${task.key} | ${stream.user_login} | Reward opens at ${clock(opensAt)}`)
 
-					return null
+					return { opensAt }
 				}
 
 				await this.selectTrack(group)

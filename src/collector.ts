@@ -26,6 +26,9 @@ interface ActiveTask {
 	progressMinutes: number | null
 	stalledMs: number
 	progressMessage: string
+	selected: string
+	// a selection repeated while no stream is live is reported once a stream is found
+	quiet: boolean
 }
 
 import { buildTasks, describeSkipped } from './catalog.ts'
@@ -131,6 +134,7 @@ export class Collector {
 	nextCatalog = 0
 	idleMessage = ''
 	skippedMessages = new Set<string>()
+	waitingSelections = new Set<string>()
 	catalogMessage = ''
 	constructor({ config, signal, twitch, state, save, log = createLogger({ token: config.token }), now = Date.now }: CollectorOptions) {
 		this.config = config
@@ -504,6 +508,19 @@ export class Collector {
 			attempt.signature = signature
 			attempt.status = 'watching'
 
+			const viewing =
+				`${task.minutes} min${(task.days ?? 1) > 1 ? '/day × ' + task.days + ' days' : ''}` +
+				(task.catalogMinutes === undefined ? '' : ` (catalog: ${task.catalogMinutes} min)`)
+			const selected = [
+				task.title,
+				'Selected',
+				'Required viewing: ' + viewing,
+				task.serverMinutes ? `Progress: ${task.serverMinutes}/${task.minutes} min` : ''
+			]
+				.filter(Boolean)
+				.join(' | ')
+			const quiet = this.waitingSelections.has(selected)
+
 			this.state.attempts[task.key] = attempt
 			this.state.active = task.key
 			this.active = {
@@ -519,23 +536,13 @@ export class Collector {
 				retryAt: 0,
 				progressMinutes: null,
 				stalledMs: 0,
-				progressMessage: ''
+				progressMessage: '',
+				selected,
+				quiet
 			}
 
-			const viewing =
-				`${task.minutes} min${(task.days ?? 1) > 1 ? '/day × ' + task.days + ' days' : ''}` +
-				(task.catalogMinutes === undefined ? '' : ` (catalog: ${task.catalogMinutes} min)`)
-
-			this.log.info(
-				[
-					task.title,
-					'Selected',
-					'Required viewing: ' + viewing,
-					task.serverMinutes ? `Progress: ${task.serverMinutes}/${task.minutes} min` : ''
-				]
-					.filter(Boolean)
-					.join(' | ')
-			)
+			if (quiet) this.log.debug('[VIEWING] ' + selected)
+			else this.log.info(selected)
 			this.log.debug(
 				`[VIEWING] ${task.key} | Reward: ${task.drop ? (task.drop.kind === 'reward-group' ? 'daily group ' : 'Drop ') + task.drop.id : 'looked up on channels'}`
 			)
@@ -591,9 +598,25 @@ export class Collector {
 				}
 
 				if (!stream) {
+					this.waitingSelections.add(active.selected)
 					await this.finish('waiting', this.now(), IDLE_INTERVAL)
 
 					return 0
+				}
+
+				// a daily group locked for the account rests until it opens
+				if ('opensAt' in stream) {
+					this.log.log({ tag: 'WAIT', message: `${active.task.title} | Reward opens at ${clock(stream.opensAt)}` })
+					await this.finish('waiting', this.now(), Math.max(0, stream.opensAt - this.now()))
+
+					return 0
+				}
+
+				this.waitingSelections.delete(active.selected)
+
+				if (active.quiet) {
+					this.log.info(active.selected)
+					active.quiet = false
 				}
 
 				if (stream.id !== active.stream?.id) {
