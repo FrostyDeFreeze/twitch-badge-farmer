@@ -27,12 +27,13 @@ interface GqlBody {
 interface StreamOptions {
 	exclude?: Set<string>
 	drop?: DropReference | null | undefined
+	inventory?: Campaign[]
 }
 
 import { fetchResponse, fetchJson, fetchText } from './fetch.ts'
 import { dropCandidates, matchesDrop, SPECIAL_EVENTS } from './catalog.ts'
 import { dailyProgress, matchesReward } from './rewards.ts'
-import { createLogger, type Logger } from './logger.ts'
+import { clock, createLogger, type Logger } from './logger.ts'
 
 const USER_AGENT =
 	'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/144.1 Mobile/15E148 Safari/604.1'
@@ -264,8 +265,9 @@ export class Twitch {
 		return [...result.values()].sort((left, right) => (right.viewer_count || 0) - (left.viewer_count || 0))
 	}
 
-	async selectStream(task: Task, { exclude = new Set(), drop: expectedDrop }: StreamOptions = {}): Promise<SelectedStream | null> {
+	async selectStream(task: Task, { exclude = new Set(), drop: expectedDrop, inventory = [] }: StreamOptions = {}): Promise<SelectedStream | null> {
 		const streams = await this.streams(task)
+		let trial: Stream | undefined
 
 		for (const stream of streams) {
 			if (exclude.has(stream.user_id)) continue
@@ -291,6 +293,16 @@ export class Twitch {
 				if (matches.length !== 1) continue
 
 				const { campaign, group } = matches[0]!
+				const daily = dailyProgress(group, task.key)!.daily!
+				const opensAt = Math.max(daily.windowStartedAt ?? 0, daily.nextEligibleAt ?? 0)
+
+				// Twitch counts no minutes before the group opens, such as until the previous group's window of the campaign ends;
+				// the lock is the account's, so no other channel helps
+				if (opensAt > Date.now()) {
+					this.log.debug(`[VIEWING] ${task.key} | ${stream.user_login} | Reward opens at ${clock(opensAt)}`)
+
+					return null
+				}
 
 				await this.selectTrack(group)
 
@@ -298,10 +310,22 @@ export class Twitch {
 			}
 
 			const data = await this.gql('DropsHighlightService_AvailableDrops', { channelID: stream.user_id })
-			const campaigns = data.channel?.viewerDropCampaigns
+			const listed = data.channel?.viewerDropCampaigns
 
-			if (data.channel === null || campaigns === null) continue
-			if (!Array.isArray(campaigns)) throw new Error('Twitch Drops | Campaign list unavailable | ' + stream.user_login)
+			if (data.channel === null || listed === null) continue
+			if (!Array.isArray(listed)) throw new Error('Twitch Drops | Campaign list unavailable | ' + stream.user_login)
+
+			trial ??= stream
+
+			// a channel lists only its highlighted campaign, so started ones the channel may carry are taken from the inventory
+			const campaigns = [
+				...listed,
+				...inventory.filter(
+					campaign =>
+						!listed.some(item => item.id === campaign.id) &&
+						(!campaign.allow?.channels || campaign.allow.channels.some(channel => channel.id === stream.user_id))
+				)
+			]
 
 			const matches = campaigns.flatMap(campaign =>
 				(campaign.game && campaign.game.id !== stream.game_id && !SPECIAL_EVENTS.includes(campaign.game.id)) ||
@@ -316,7 +340,8 @@ export class Twitch {
 			if (match) return { ...stream, drop: { id: match.drop.id, campaignId: match.campaign.id } }
 		}
 
-		return null
+		// the catalog's free Drop may count on a Drops-enabled stream even though no channel shows it
+		return trial && !task.days && !expectedDrop ? { ...trial, drop: null } : null
 	}
 
 	async channelCampaigns(channelID: string) {

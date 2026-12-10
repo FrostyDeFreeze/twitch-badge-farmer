@@ -64,6 +64,7 @@ export interface Campaign {
 	startAt?: string
 	endAt?: string
 	game?: { id: string } | null
+	allow?: { channels?: { id: string }[] | null } | null
 	timeBasedDrops?: Drop[] | null
 	rewardGroups?: RewardGroup[] | null
 }
@@ -119,11 +120,12 @@ export interface Stream {
 }
 
 export interface SelectedStream extends Stream {
-	drop: DropReference
+	// null for a trial: a Drop Twitch shows on no channel is looked up in the inventory after the first minutes
+	drop: DropReference | null
 }
 
 export type AttemptStatus =
-	'watching' | 'earned' | 'waiting' | 'waiting-day' | 'waiting-progress' | 'unconfirmed' | 'error' | 'expired-or-unavailable'
+	'watching' | 'earned' | 'waiting' | 'waiting-day' | 'waiting-progress' | 'not-counted' | 'unconfirmed' | 'error' | 'expired-or-unavailable'
 
 export interface Attempt {
 	attemptedMs: number

@@ -70,9 +70,16 @@ function subscriptionOnly(group: Objective[]) {
 	return group.every(objective => ['twitch_subscription', 'twitch_gift_subscription'].includes(objective.type))
 }
 
-// Twitch names a Drop reward by the full badge title or by its part after the last ' - '
+// Twitch names a Drop reward by the full badge title or by its part after the last ' - ', either one possibly followed by ' Badge'
 function rewardNames(...titles: string[]) {
-	return [...new Set(titles.flatMap(title => [title, title.split(' - ').at(-1)!]).map(normalizeName))].filter(Boolean)
+	return [
+		...new Set(
+			titles
+				.flatMap(title => [title, title.split(' - ').at(-1)!])
+				.flatMap(name => [name, name + ' Badge'])
+				.map(normalizeName)
+		)
+	].filter(Boolean)
 }
 
 function normalizeName(name: string) {

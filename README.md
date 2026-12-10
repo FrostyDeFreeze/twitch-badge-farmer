@@ -161,6 +161,8 @@ Run only one instance per Twitch account and avoid watching other streams on tha
 
 A badge is marked as collected only after Twitch confirms that you own it.
 
+A Twitch channel shows only one of its Drop campaigns, so a free badge may not appear on any channel. The program then watches a Drops-enabled stream from the badge's category for 5 minutes. If the reward shows up in your Drops inventory, it keeps watching. Otherwise it skips the badge for 3 hours.
+
 ### Multi-day badges
 
 Some badges require watching for a set time every day over several days. The program reads completed days and the next window from Twitch, stops watching once the daily requirement is met, and moves on to other available badges.

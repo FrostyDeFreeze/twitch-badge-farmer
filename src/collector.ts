@@ -73,6 +73,9 @@ const CATALOG_INTERVAL = 900_000
 const RETRY_INTERVAL = 900_000
 const CONFIRMATION_GRACE = 300_000
 const STALL_INTERVAL = 300_000
+// Twitch lists a counted Drop in the inventory within minutes, so a longer trial only wastes viewing
+const TRIAL_INTERVAL = 300_000
+const TRIAL_DEFER = 10_800_000
 const DAY = 86_400_000
 
 // an attempt cannot finish when the event ends before its unwatched minutes, remaining days and confirmation
@@ -252,6 +255,7 @@ export class Collector {
 				waiting: 'No eligible live stream',
 				'waiting-day': "Today's viewing done",
 				'waiting-progress': 'Waiting for Twitch daily progress',
+				'not-counted': 'Twitch did not count the viewing',
 				unconfirmed: 'Viewing done, but Twitch has not granted the badge',
 				error: 'Failed 3 times in a row',
 				'expired-or-unavailable': 'Expired or no longer available'
@@ -260,10 +264,11 @@ export class Collector {
 				? ''
 				: status === 'waiting-day'
 					? 'Next window at ' + clock(now + deferMs)
-					: (status === 'waiting-progress' ? 'Checking again in ' : 'Retrying in ') + duration(deferMs)
+					: (status === 'waiting-progress' ? 'Checking again in ' : status === 'not-counted' ? 'Skipped for ' : 'Retrying in ') +
+						duration(deferMs)
 			const message = [task.title, reasons[status] || status, next].filter(Boolean).join(' | ')
 
-			if (status === 'error' || status === 'unconfirmed') this.log.warn(message)
+			if (['error', 'unconfirmed', 'not-counted'].includes(status)) this.log.warn(message)
 			// waiting is reported once when the queue becomes idle
 			else if (status !== 'waiting') this.log.log({ tag: 'WAIT', message })
 			this.log.debug(`[VIEWING] ${task.key} | Stopped: ${status}`)
@@ -491,7 +496,7 @@ export class Collector {
 			const attempt: Attempt = this.state.attempts[task.key] ?? { attemptedMs: 0, deferUntil: 0, status: 'watching' }
 			const signature = conditionSignature(task)
 
-			if (attempt.signature !== signature || ['unconfirmed', 'error'].includes(attempt.status)) {
+			if (attempt.signature !== signature || ['unconfirmed', 'error', 'not-counted'].includes(attempt.status)) {
 				attempt.attemptedMs = 0
 				delete attempt.completedAt
 			}
@@ -559,7 +564,7 @@ export class Collector {
 			if (!active.stream || now >= active.nextStream) {
 				let stream = null
 				const exclude = new Set([...active.failedChannels].filter(([, until]) => until > now).map(([id]) => id))
-				const options = { exclude, drop: active.drop }
+				const options = { exclude, drop: active.drop, inventory: this.dropCampaigns }
 
 				if (active.stream && !active.rotate && !exclude.has(active.stream!.user_id)) {
 					stream = await this.twitch.selectStream(
@@ -581,7 +586,7 @@ export class Collector {
 							...active.task,
 							channels: [{ id: active.stream!.user_id, login: active.stream!.user_login }]
 						},
-						{ drop: active.drop }
+						{ drop: active.drop, inventory: this.dropCampaigns }
 					)
 				}
 
@@ -599,7 +604,11 @@ export class Collector {
 						tag: 'WATCH',
 						message: [active.task.title, 'Watching ' + stream.user_login, stream.game_name].filter(Boolean).join(' | ')
 					})
-					this.log.debug(`[VIEWING] ${active.task.key} | Broadcast: ${stream.id} | Reward: ${stream.drop.id}`)
+					this.log.debug(`[VIEWING] ${active.task.key} | Broadcast: ${stream.id} | Reward: ${stream.drop?.id ?? 'trial'}`)
+
+					if (!stream.drop && !active.drop) {
+						this.log.info(`${active.task.title} | Drop not shown on Twitch | Trial viewing for ${duration(TRIAL_INTERVAL)}`)
+					}
 				}
 
 				active.stream = stream
@@ -634,7 +643,19 @@ export class Collector {
 			if (!active.task.days && now >= active.nextProgress) {
 				await this.campaigns()
 
-				const progress = await this.twitch.dropProgress(active.drop!, active.task.key, this.dropCampaigns, this.now())
+				// a trial learns its Drop from the inventory once Twitch counts the first minutes
+				if (!active.drop && active.task.drop) {
+					active.drop = active.task.drop
+					this.log.info(active.task.title + ' | Drop found in the inventory | Viewing continues')
+				}
+
+				if (!active.drop && attempt.attemptedMs >= TRIAL_INTERVAL) {
+					await this.finish('not-counted', this.now(), TRIAL_DEFER)
+
+					return 0
+				}
+
+				const progress = active.drop && (await this.twitch.dropProgress(active.drop, active.task.key, this.dropCampaigns, this.now()))
 				let message
 
 				if (progress) {
