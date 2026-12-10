@@ -70,11 +70,14 @@ function dailyWait(task: Task, now: number, attempt?: Attempt) {
 
 export const WATCH_INTERVAL = 20_000
 
-const IDLE_INTERVAL = 180_000
+const IDLE_INTERVAL = 60_000
 const INVENTORY_INTERVAL = 120_000
-const CATALOG_INTERVAL = 900_000
+// short events may last half an hour, so new badges and live streams are looked up often
+const CATALOG_INTERVAL = 300_000
 const RETRY_INTERVAL = 900_000
 const CONFIRMATION_GRACE = 300_000
+// Twitch grants the badge as the minutes are reached, so only its counting delay must fit before the event ends
+const FINISH_MARGIN = 120_000
 const STALL_INTERVAL = 300_000
 // Twitch lists a counted Drop in the inventory within minutes, so a longer trial only wastes viewing
 const TRIAL_INTERVAL = 300_000
@@ -85,7 +88,7 @@ const DAY = 86_400_000
 function feasible(task: Task, now: number, attempt?: Attempt) {
 	const left = (watched = 0) => Math.max(0, task.minutes - watched) * 60_000
 
-	if (!task.days) return now + left(task.serverMinutes) + CONFIRMATION_GRACE <= task.endAt
+	if (!task.days) return now + left(task.serverMinutes) + FINISH_MARGIN <= task.endAt
 
 	const remaining = task.days - (task.daily?.completedDays ?? 0)
 
@@ -98,7 +101,7 @@ function feasible(task: Task, now: number, attempt?: Attempt) {
 	const nextWindow = !wait && windowEndsAt !== null && windowEndsAt > now ? windowEndsAt : start + DAY
 	const finish = remaining > 1 ? nextWindow + (remaining - 2) * DAY + left() : start + left(wait ? 0 : task.serverMinutes)
 
-	return finish + CONFIRMATION_GRACE <= task.endAt
+	return finish + FINISH_MARGIN <= task.endAt
 }
 
 function conditionSignature(task: Task, drop: DropReference | null | undefined = task.drop) {
