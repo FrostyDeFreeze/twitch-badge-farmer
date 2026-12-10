@@ -27,9 +27,11 @@ jobs:
                     - os: ubuntu-24.04
                       platform: linux-x64
                       binary: badge-farmer
-                    - os: macos-15
+                    # macOS arm64 runners are often unavailable, so the Intel runner builds the arm64 executable
+                    - os: macos-15-intel
                       platform: macos-arm64
                       binary: badge-farmer
+                      target: bun-darwin-arm64
                     - os: macos-15-intel
                       platform: macos-x64
                       binary: badge-farmer
@@ -52,10 +54,19 @@ jobs:
               run: bun run format:check
 
             - name: Check types and build
-              run: bun run build
+              run: bun run build ${{ matrix.target && format('--target={0}', matrix.target) || '' }}
 
             - name: Check executable
+              if: ${{ !matrix.target }}
               run: ./dist/${{ matrix.binary }} --help
+
+            # an executable built for another architecture cannot run here; Apple Silicon starts only signed ones
+            - name: Sign and check cross-built executable
+              if: ${{ matrix.target }}
+              run: |
+                  codesign --force --sign - dist/${{ matrix.binary }}
+                  codesign --verify dist/${{ matrix.binary }}
+                  test "$(lipo -archs dist/${{ matrix.binary }})" = arm64
 
             # the version in the archive name keeps downloads of different releases apart
             - name: Name archive
