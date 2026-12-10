@@ -481,7 +481,8 @@ export class Collector {
 				// wake when the window opens, not up to an idle interval later
 				const delay = next === null ? IDLE_INTERVAL : Math.min(IDLE_INTERVAL, next - now)
 
-				if (next !== null && windows.length === tasks.length) return this.idle('Waiting for the next daily window | Opens at ' + clock(next), delay)
+				if (next !== null && windows.length === tasks.length)
+					return this.idle('Waiting for the next daily window | Opens at ' + clock(next), delay)
 
 				// badges waiting for a live stream are checked every interval, a daily window does not hold them
 				return this.idle(
