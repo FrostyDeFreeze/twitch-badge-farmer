@@ -518,7 +518,7 @@ export class Collector {
 						? 'No eligible live streams'
 						: tasks.length
 							? 'Not enough time left for available badges'
-							: 'No badges to collect') + ` | Checking again in ${duration(IDLE_INTERVAL)}`,
+							: 'No badges to collect') + ` | Checking every ${duration(IDLE_INTERVAL)}`,
 					delay
 				)
 			}
