@@ -296,11 +296,14 @@ export class Twitch {
 				if (matches.length !== 1) continue
 
 				const { campaign, group } = matches[0]!
-				const daily = dailyProgress(group, task.key)!.daily!
-				const opensAt = Math.max(daily.windowStartedAt ?? 0, daily.nextEligibleAt ?? 0)
+				const progress = dailyProgress(group, task.key)!
+				const daily = progress.daily!
+				// minutes of an open window only; a day already counted today resumes when its window ends
+				const counted = progress.currentMinutesWatched >= progress.requiredMinutesWatched
+				const opensAt = Math.max(daily.windowStartedAt ?? 0, daily.nextEligibleAt ?? 0, counted ? (daily.windowEndsAt ?? 0) : 0)
 
-				// Twitch counts no minutes before the group opens, such as until the previous group's window of the campaign ends;
-				// the lock is the account's, so no other channel helps
+				// Twitch counts no minutes before the group opens, such as until the previous group's window of the campaign ends
+				// or today's minutes are done; the lock is the account's, so no other channel helps
 				if (opensAt > Date.now()) {
 					this.log.debug(`[VIEWING] ${task.key} | ${stream.user_login} | Reward opens at ${clock(opensAt)}`)
 

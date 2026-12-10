@@ -477,25 +477,28 @@ export class Collector {
 
 			if (!task) {
 				const windows = tasks.flatMap(task => nextWindowAt(task, now, this.state.attempts[task.key]) ?? [])
+				const next = windows.length ? Math.min(...windows) : null
+				// wake when the window opens, not up to an idle interval later
+				const delay = next === null ? IDLE_INTERVAL : Math.min(IDLE_INTERVAL, next - now)
 
-				if (windows.length) {
-					const next = Math.min(...windows)
+				if (next !== null && windows.length === tasks.length) return this.idle('Waiting for the next daily window | Opens at ' + clock(next), delay)
 
-					// wake when the window opens, not up to an idle interval later
-					return this.idle('Waiting for the next daily window | Opens at ' + clock(next), Math.min(IDLE_INTERVAL, next - now))
-				}
-
+				// badges waiting for a live stream are checked every interval, a daily window does not hold them
 				return this.idle(
-					(tasks.some(task => feasible(task, now, this.state.attempts[task.key]))
-						? 'No eligible live streams'
-						: tasks.length
-							? 'Not enough time left for available badges'
-							: 'No badges to collect') + ` | Checking again in ${duration(IDLE_INTERVAL)}`,
-					IDLE_INTERVAL
+					[
+						tasks.some(task => feasible(task, now, this.state.attempts[task.key]))
+							? 'No eligible live streams'
+							: tasks.length
+								? 'Not enough time left for available badges'
+								: 'No badges to collect',
+						next === null ? '' : 'Next daily window at ' + clock(next),
+						'Checking again in ' + duration(IDLE_INTERVAL)
+					]
+						.filter(Boolean)
+						.join(' | '),
+					delay
 				)
 			}
-
-			this.idleMessage = ''
 
 			const attempt: Attempt = this.state.attempts[task.key] ?? { attemptedMs: 0, deferUntil: 0, status: 'watching' }
 			const signature = conditionSignature(task)
@@ -520,6 +523,9 @@ export class Collector {
 				.filter(Boolean)
 				.join(' | ')
 			const quiet = this.waitingSelections.has(selected)
+
+			// a quiet selection logs nothing, so the unchanged idle message stays unrepeated
+			if (!quiet) this.idleMessage = ''
 
 			this.state.attempts[task.key] = attempt
 			this.state.active = task.key
@@ -617,6 +623,7 @@ export class Collector {
 				if (active.quiet) {
 					this.log.info(active.selected)
 					active.quiet = false
+					this.idleMessage = ''
 				}
 
 				if (stream.id !== active.stream?.id) {
