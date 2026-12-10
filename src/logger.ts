@@ -1,5 +1,6 @@
 import { createConsola } from 'consola/core'
 import { stripVTControlCharacters } from 'node:util'
+import { t } from './messages.ts'
 
 export type Logger = ReturnType<typeof createLogger>
 
@@ -9,9 +10,9 @@ const pad = (value: number) => String(value).padStart(2, '0')
 export function duration(ms: number) {
 	const minutes = Math.ceil(ms / 60_000)
 
-	if (ms < 60_000) return Math.ceil(ms / 1000) + 's'
+	if (ms < 60_000) return Math.ceil(ms / 1000) + t.second
 
-	return minutes < 60 ? minutes + 'm' : Math.floor(minutes / 60) + 'h' + (minutes % 60 ? ' ' + (minutes % 60) + 'm' : '')
+	return minutes < 60 ? minutes + t.minute : Math.floor(minutes / 60) + t.hour + (minutes % 60 ? ' ' + (minutes % 60) + t.minute : '')
 }
 
 // a local time of day in log text, like the log timestamps

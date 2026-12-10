@@ -1,6 +1,7 @@
 import type { Attempt, AttemptStatus, Campaign, CollectorState, Config, DropReference, GlobalBadge, SelectedStream, Task } from './types.ts'
 import type { Twitch } from './twitch.ts'
 import { clock, createLogger, duration, type Logger } from './logger.ts'
+import { t } from './messages.ts'
 
 interface CollectorOptions {
 	config: Config
@@ -200,7 +201,7 @@ export class Collector {
 
 				if (this.signal?.aborted || error.fatal) throw error
 
-				this.log.warn(`Could not refresh owned badges | Retrying in ${duration(this.nextInventory - now)}`)
+				this.log.warn(t.ownedFailed + ' | ' + t.retryingIn + duration(this.nextInventory - now))
 				this.log.debug('[TWITCH] Owned badges | ' + error.message)
 			}
 		}
@@ -229,7 +230,7 @@ export class Collector {
 				this.catalog = data
 				this.globals = globals
 				this.discovered = discovered
-				const message = `Found ${tasks.length} available badge${tasks.length === 1 ? '' : 's'}`
+				const message = t.badgesFound(tasks.length)
 
 				if (message !== this.catalogMessage) {
 					this.log.info(message)
@@ -251,7 +252,7 @@ export class Collector {
 
 				if (this.signal?.aborted || error.fatal) throw error
 
-				this.log.warn(`Could not refresh the badge catalog | Retrying in ${duration(this.nextCatalog - now)}`)
+				this.log.warn(t.catalogFailed + ' | ' + t.retryingIn + duration(this.nextCatalog - now))
 				this.log.debug('[CATALOG] Refresh failed | ' + error.message)
 			}
 		}
@@ -266,21 +267,20 @@ export class Collector {
 
 		if (status === 'earned') {
 			delete this.state.attempts[task.key]
-			this.log.success(task.title + ' | Badge earned')
+			this.log.success(task.title + ' | ' + t.badgeEarned)
 			this.log.debug('[REWARD] ' + task.key + ' | Ownership confirmed')
 		} else {
 			const reasons: Partial<Record<AttemptStatus, string>> = {
-				waiting: 'No eligible live stream',
-				'waiting-progress': 'Waiting for Twitch daily progress',
-				'not-counted': 'Twitch did not count the viewing',
-				unconfirmed: 'Viewing done, but Twitch has not granted the badge',
-				error: 'Failed 3 times in a row',
-				'expired-or-unavailable': 'Expired or no longer available'
+				waiting: t.noStream,
+				'waiting-progress': t.waitingDailyProgress,
+				'not-counted': t.notCounted,
+				unconfirmed: t.unconfirmed,
+				error: t.failedThrice,
+				'expired-or-unavailable': t.expired
 			}
 			const next = !deferMs
 				? ''
-				: (status === 'waiting-progress' ? 'Checking again in ' : status === 'not-counted' ? 'Skipped for ' : 'Retrying in ') +
-					duration(deferMs)
+				: (status === 'waiting-progress' ? t.checkingAgainIn : status === 'not-counted' ? t.skippedFor : t.retryingIn) + duration(deferMs)
 			const message = [task.title, reasons[status] || status, next].filter(Boolean).join(' | ')
 
 			if (status === 'waiting-day') this.noteWindow(task, now + deferMs)
@@ -356,7 +356,7 @@ export class Collector {
 		if (progress.currentMinutesWatched !== active.progressMinutes) active.stalledMs = 0
 		active.progressMinutes = progress.currentMinutesWatched
 
-		const message = `${active.task.title} | Days: ${daily.completedDays}/${daily.requiredDays} | Today: ${progress.currentMinutesWatched}/${progress.requiredMinutesWatched} min`
+		const message = `${active.task.title} | ${t.days}${daily.completedDays}/${daily.requiredDays} | ${t.today}${progress.currentMinutesWatched}/${progress.requiredMinutesWatched} ${t.min}`
 
 		if (message !== active.progressMessage) this.log.log({ tag: 'WATCH', message })
 
@@ -404,9 +404,7 @@ export class Collector {
 	// a daily badge resting until its next window is reported once per window
 	noteWindow(task: Task, at: number) {
 		const message =
-			at === task.daily?.windowEndsAt
-				? `${task.title} | Today's viewing done | Next window at ${clock(at)}`
-				: `${task.title} | Reward opens at ${clock(at)}`
+			at === task.daily?.windowEndsAt ? `${task.title} | ${t.todayDone}${clock(at)}` : `${task.title} | ${t.rewardOpensAt}${clock(at)}`
 
 		if (this.windowNotices.has(message)) return
 
@@ -422,7 +420,7 @@ export class Collector {
 		let now = this.now()
 
 		if (!this.inventoryReady || !this.catalog) {
-			return this.idle('Loading the badge catalog and owned badges')
+			return this.idle(t.loading)
 		}
 
 		if (this.active && this.owned.has(this.active.task.key)) {
@@ -469,7 +467,7 @@ export class Collector {
 				this.active.progressMinutes = null
 				this.active.stalledMs = 0
 
-				this.log.info(task.title + ' | Catalog conditions changed | Restarting the attempt')
+				this.log.info(task.title + ' | ' + t.conditionsChanged)
 				this.log.debug('[VIEWING] ' + task.key + ' | Signature changed | Attempt reset')
 			}
 
@@ -480,7 +478,7 @@ export class Collector {
 			}
 
 			if (task.minutes !== this.active.task.minutes && task.catalogMinutes !== undefined) {
-				this.log.info(`${task.title} | Required viewing: ${task.minutes} min (catalog: ${task.catalogMinutes} min)`)
+				this.log.info(`${task.title} | ${t.requiredViewing}${task.minutes} ${t.min} (${t.catalog}${task.catalogMinutes} ${t.min})`)
 			}
 
 			this.active.task = task
@@ -512,16 +510,12 @@ export class Collector {
 				// wake when the window opens, not up to an idle interval later
 				const delay = next === null ? IDLE_INTERVAL : Math.min(IDLE_INTERVAL, next - now)
 
-				if (next !== null && windows.length === tasks.length)
-					return this.idle('Waiting for the next daily window | Opens at ' + clock(next), delay)
+				if (next !== null && windows.length === tasks.length) return this.idle(t.nextWindow + clock(next), delay)
 
 				// badges waiting for a live stream are checked every interval, a daily window does not hold them
 				return this.idle(
-					(tasks.some(task => feasible(task, now, this.state.attempts[task.key]))
-						? 'No eligible live streams'
-						: tasks.length
-							? 'Not enough time left for available badges'
-							: 'No badges to collect') + ` | Checking every ${duration(IDLE_INTERVAL)}`,
+					(tasks.some(task => feasible(task, now, this.state.attempts[task.key])) ? t.noStreams : tasks.length ? t.noTime : t.noBadges) +
+						` | ${t.checkingEvery}${duration(IDLE_INTERVAL)}`,
 					delay
 				)
 			}
@@ -538,13 +532,13 @@ export class Collector {
 			attempt.status = 'watching'
 
 			const viewing =
-				`${task.minutes} min${(task.days ?? 1) > 1 ? '/day × ' + task.days + ' days' : ''}` +
-				(task.catalogMinutes === undefined ? '' : ` (catalog: ${task.catalogMinutes} min)`)
+				`${task.minutes} ${t.min}${(task.days ?? 1) > 1 ? t.perDay(task.days!) : ''}` +
+				(task.catalogMinutes === undefined ? '' : ` (${t.catalog}${task.catalogMinutes} ${t.min})`)
 			const selected = [
 				task.title,
-				'Selected',
-				'Required viewing: ' + viewing,
-				task.serverMinutes ? `Progress: ${task.serverMinutes}/${task.minutes} min` : ''
+				t.selected,
+				t.requiredViewing + viewing,
+				task.serverMinutes ? `${t.progress}${task.serverMinutes}/${task.minutes} ${t.min}` : ''
 			]
 				.filter(Boolean)
 				.join(' | ')
@@ -638,7 +632,7 @@ export class Collector {
 
 				// a daily group locked for the account rests until it opens
 				if ('opensAt' in stream) {
-					this.log.log({ tag: 'WAIT', message: `${active.task.title} | Reward opens at ${clock(stream.opensAt)}` })
+					this.log.log({ tag: 'WAIT', message: `${active.task.title} | ${t.rewardOpensAt}${clock(stream.opensAt)}` })
 					await this.finish('waiting', this.now(), Math.max(0, stream.opensAt - this.now()))
 
 					return 0
@@ -658,12 +652,12 @@ export class Collector {
 					active.stalledMs = 0
 					this.log.log({
 						tag: 'WATCH',
-						message: [active.task.title, 'Watching ' + stream.user_login, stream.game_name].filter(Boolean).join(' | ')
+						message: [active.task.title, t.watching + stream.user_login, stream.game_name].filter(Boolean).join(' | ')
 					})
 					this.log.debug(`[VIEWING] ${active.task.key} | Broadcast: ${stream.id} | Reward: ${stream.drop?.id ?? 'trial'}`)
 
 					if (!stream.drop && !active.drop) {
-						this.log.info(`${active.task.title} | Drop not shown on Twitch | Trial viewing for ${duration(TRIAL_INTERVAL)}`)
+						this.log.info(`${active.task.title} | ${t.trial}${duration(TRIAL_INTERVAL)}`)
 					}
 				}
 
@@ -702,7 +696,7 @@ export class Collector {
 				// a trial learns its Drop from the inventory once Twitch counts the first minutes
 				if (!active.drop && active.task.drop) {
 					active.drop = active.task.drop
-					this.log.info(active.task.title + ' | Drop found in the inventory | Viewing continues')
+					this.log.info(active.task.title + ' | ' + t.dropFound)
 				}
 
 				if (!active.drop && attempt.attemptedMs >= TRIAL_INTERVAL) {
@@ -718,13 +712,13 @@ export class Collector {
 					if (progress.currentMinutesWatched !== active.progressMinutes) active.stalledMs = 0
 					active.progressMinutes = progress.currentMinutesWatched
 
-					message = `${active.task.title} | Progress: ${progress.currentMinutesWatched}/${progress.requiredMinutesWatched} min`
+					message = `${active.task.title} | ${t.progress}${progress.currentMinutesWatched}/${progress.requiredMinutesWatched} ${t.min}`
 
 					if (progress.isClaimed) active.stalledMs = 0
 				} else {
 					active.progressMinutes = null
 					active.stalledMs = 0
-					message = active.task.title + ' | Waiting for Twitch progress'
+					message = active.task.title + ' | ' + t.waitingProgress
 				}
 
 				if (message !== active.progressMessage) {
@@ -745,9 +739,7 @@ export class Collector {
 				active.lastGoodAt = null
 				active.stalledMs = 0
 				this.twitch.playback = null
-				this.log.warn(
-					`${active.task.title} | No progress on ${active.stream!.user_login} for ${duration(STALL_INTERVAL)} | Switching channel`
-				)
+				this.log.warn(`${active.task.title} | ${t.noProgress(active.stream!.user_login, duration(STALL_INTERVAL))} | ${t.switchingChannel}`)
 			}
 
 			active.failures = 0
@@ -772,11 +764,11 @@ export class Collector {
 				active.retryAt = this.now() + delay
 			}
 
-			const reason = error.status === 429 ? 'Twitch request limit' : phase === 'VIEWING' ? 'Stream connection lost' : 'Twitch data unavailable'
+			const reason = error.status === 429 ? t.requestLimit : phase === 'VIEWING' ? t.connectionLost : t.dataUnavailable
 
 			// the third failure is reported once by finish
 			if (active.failures < 3)
-				this.log.warn(`${active.task.title} | ${reason} | ${rotate ? 'Switching channel' : 'Retrying in ' + duration(delay)}`)
+				this.log.warn(`${active.task.title} | ${reason} | ${rotate ? t.switchingChannel : t.retryingIn + duration(delay)}`)
 			this.log.debug(
 				`[${phase}] ${active.task.key} | ${active.stream?.user_login || 'Channel selection'} | ${error.message} | Failure ${active.failures}/3`
 			)

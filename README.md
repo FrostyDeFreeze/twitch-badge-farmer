@@ -133,12 +133,15 @@ On Linux or macOS, use `./badge-farmer` in place of `.\badge-farmer.exe` in the 
 | `--help`                | Show the available commands                                |
 | `--debug`               | Show technical details and reasons why badges were skipped |
 | `--config account.json` | Use a different configuration file                         |
+| `--lang ru`             | Show messages in Russian (`en` by default)                 |
 
 You can combine `--debug` and `--config` with a mode, for example:
 
 ```powershell
 .\badge-farmer.exe --list --debug --config account.json
 ```
+
+To keep a language without the option, add `"lang": "ru"` to `config.json`. Debug lines stay in English.
 
 To set up a separate configuration file, run `.\badge-farmer.exe --gen-token --config account.json`.
 

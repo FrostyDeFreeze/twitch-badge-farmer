@@ -26,6 +26,7 @@ import { setTimeout as pause } from 'node:timers/promises'
 import { readConfig, validateConfig } from './config.ts'
 import { fetchJson, fetchResponse } from './fetch.ts'
 import { createLogger } from './logger.ts'
+import { t } from './messages.ts'
 
 export async function generateToken(configPath: string, signal?: AbortSignal, log = createLogger()) {
 	const clientId = typeof example?.client_id === 'string' ? example.client_id.trim() : ''
@@ -57,16 +58,16 @@ export async function generateToken(configPath: string, signal?: AbortSignal, lo
 	activation.searchParams.set('device-code', device.user_code)
 	signal?.throwIfAborted()
 
-	log.info('Activation link: ' + activation.href)
-	log.info('Activation code: ' + device.user_code)
+	log.info(t.activationLink + activation.href)
+	log.info(t.activationCode + device.user_code)
 	log.debug('[AUTH] Device code received | Scopes: none')
-	log.log({ tag: 'WAIT', message: 'Waiting for Twitch authorization | Ctrl+C to cancel' })
+	log.log({ tag: 'WAIT', message: t.waitingAuth })
 
 	const command = process.platform === 'win32' ? 'rundll32.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open'
 	const args = process.platform === 'win32' ? ['url.dll,FileProtocolHandler', activation.href] : [activation.href]
 	const browser = spawn(command, args, { stdio: 'ignore', windowsHide: true })
 
-	browser.on('error', () => log.warn('Could not open the browser | Use the link above'))
+	browser.on('error', () => log.warn(t.browserFailed))
 	browser.unref()
 
 	let token: string | undefined
@@ -181,5 +182,5 @@ export async function generateToken(configPath: string, signal?: AbortSignal, lo
 		})
 	}
 
-	log.success('Config saved | Account: ' + config.login + ' | Start the program to collect badges')
+	log.success(t.configSaved(config.login))
 }

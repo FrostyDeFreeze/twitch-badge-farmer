@@ -1,6 +1,6 @@
 import { basename, resolve } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
-import { readConfig, validateConfig } from './config.ts'
+import { language, readConfig, validateConfig } from './config.ts'
 import { generateToken } from './gen-token.ts'
 import { buildTasks, describeSkipped } from './catalog.ts'
 import { fetchJson } from './fetch.ts'
@@ -8,6 +8,7 @@ import { Twitch } from './twitch.ts'
 import { Collector, nextWindowAt } from './collector.ts'
 import { loadState, saveState } from './state.ts'
 import { createLogger, duration } from './logger.ts'
+import { setLanguage, t, translateError, type Language } from './messages.ts'
 import type { Task } from './types.ts'
 
 let log = createLogger()
@@ -21,6 +22,7 @@ function nextWindow(task: Task, now: number) {
 function argumentsFor(args: string[]) {
 	let mode = 'start'
 	let debug = false
+	let lang: Language | undefined
 	let configPath = resolve('config.json')
 
 	for (let index = 0; index < args.length; index++) {
@@ -29,6 +31,9 @@ function argumentsFor(args: string[]) {
 
 		if (argument === '--config' && value && !value.startsWith('--')) {
 			configPath = resolve(value)
+			index++
+		} else if (argument === '--lang' && value && !value.startsWith('--')) {
+			lang = language(value)
 			index++
 		} else if (argument === '--debug') {
 			debug = true
@@ -39,31 +44,33 @@ function argumentsFor(args: string[]) {
 		}
 	}
 
-	return { mode, configPath, debug }
+	return { mode, configPath, debug, lang }
 }
 
 async function main() {
-	const { mode, configPath, debug } = argumentsFor(process.argv.slice(2))
+	const { mode, configPath, debug, lang } = argumentsFor(process.argv.slice(2))
 
 	log = createLogger({ debug })
+	if (lang) setLanguage(lang)
 
 	if (mode === 'help') {
 		const section = (title: string, rows: [string, string][]) => [title, ...rows.map(([name, text]) => '  ' + name.padEnd(18) + text)]
 
 		console.log(
 			[
-				`Usage: ${Bun.isStandaloneExecutable ? basename(process.execPath) : 'bun src/index.ts'} [mode] [options]`,
+				t.help.usage + (Bun.isStandaloneExecutable ? basename(process.execPath) : 'bun src/index.ts') + ' ' + t.help.arguments,
 				'',
-				...section('Modes:', [
-					['(none)', 'Collect badges until stopped with Ctrl+C'],
-					['--list', 'Show available badges without watching'],
-					['--gen-token', 'Sign in to Twitch and save the config']
+				...section(t.help.modes, [
+					[t.help.none, t.help.start],
+					['--list', t.help.list],
+					['--gen-token', t.help.genToken]
 				]),
 				'',
-				...section('Options:', [
-					['--config <file>', 'Use another config file (default: config.json)'],
-					['--debug', 'Show technical details and skipped badges'],
-					['--help', 'Show this help']
+				...section(t.help.options, [
+					['--config ' + t.help.file, t.help.config],
+					['--debug', t.help.debug],
+					['--lang <en|ru>', t.help.lang],
+					['--help', t.help.help]
 				])
 			].join('\n')
 		)
@@ -92,6 +99,7 @@ async function main() {
 	const config = validateConfig(await readConfig(configPath))
 
 	log = createLogger({ debug, token: config.token })
+	setLanguage(lang ?? config.lang ?? 'en')
 
 	if (mode === 'list') {
 		const twitch = new Twitch(config, controller.signal, log)
@@ -108,18 +116,19 @@ async function main() {
 
 		console.table(
 			tasks.map(task => ({
-				title: task.title,
-				viewing: task.days ? task.minutes + ' min/day × ' + task.days + ' days' : task.minutes + ' min',
-				progress: task.daily
-					? task.daily.completedDays + '/' + task.daily.requiredDays + ' days, ' + task.serverMinutes + '/' + task.minutes + ' min today'
+				[t.columns.title]: task.title,
+				[t.columns.viewing]: task.minutes + ' ' + t.min + (task.days ? t.perDay(task.days) : ''),
+				[t.columns.progress]: task.daily
+					? `${task.daily.completedDays}/${task.daily.requiredDays} ${t.daysCount}, ${task.serverMinutes}/${task.minutes} ${t.minToday}`
 					: '',
-				nextWindowUTC: nextWindow(task, now),
-				categories: (task.categoryNames[0] || 'Any') + (task.categoryNames.length > 1 ? ' + ' + (task.categoryNames.length - 1) : ''),
-				channels: task.channels.map(channel => channel.login).join(', ') || 'Any eligible channel'
+				[t.columns.nextWindow]: nextWindow(task, now),
+				[t.columns.categories]:
+					(task.categoryNames[0] || t.anyCategory) + (task.categoryNames.length > 1 ? ' + ' + (task.categoryNames.length - 1) : ''),
+				[t.columns.channels]: task.channels.map(channel => channel.login).join(', ') || t.anyChannel
 			}))
 		)
 
-		log.info(`Found ${tasks.length} available badge${tasks.length === 1 ? '' : 's'}`)
+		log.info(t.badgesFound(tasks.length))
 		log.debug(`[CATALOG] Refreshed | Available: ${tasks.length} | Skipped: ${skipped.length}`)
 
 		for (const message of describeSkipped(skipped)) {
@@ -152,7 +161,7 @@ async function main() {
 	let failures = 0
 
 	try {
-		log.info('Account: ' + config.login)
+		log.info(t.account + config.login)
 		log.debug('[SYSTEM] State file | ' + statePath)
 
 		while (!controller.signal.aborted) {
@@ -172,7 +181,7 @@ async function main() {
 
 				delay = Math.max(Math.min(10_000 * 2 ** Math.min(failures - 1, 5), 300_000), error.retryAfterMs || 0)
 
-				log.warn(`Could not update badge data | Retrying in ${duration(delay)}`)
+				log.warn(t.updateFailed + ' | ' + t.retryingIn + duration(delay))
 				log.debug('[SYSTEM] Step failed | ' + error.message)
 			}
 
@@ -189,12 +198,12 @@ async function main() {
 
 		await collector.persist()
 
-		log.info('Stopped | State saved')
+		log.info(t.stopped)
 	}
 }
 
 main().catch(error => {
-	log.error(error instanceof Error ? error.message : 'Unexpected failure')
+	log.error(error instanceof Error ? translateError(error.message) : t.unexpectedFailure)
 
 	process.exitCode = 1
 })

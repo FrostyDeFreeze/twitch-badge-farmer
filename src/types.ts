@@ -1,8 +1,11 @@
+import type { Language } from './messages.ts'
+
 export interface Config {
 	id: string
 	login: string
 	client_id: string
 	token: string
+	lang?: Language
 }
 
 export interface Channel {

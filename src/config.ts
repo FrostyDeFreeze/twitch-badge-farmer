@@ -1,4 +1,5 @@
 import type { Config } from './types.ts'
+import { LANGUAGES, type Language } from './messages.ts'
 import { readFile } from 'node:fs/promises'
 
 export async function readConfig(path: string | URL): Promise<unknown> {
@@ -41,5 +42,13 @@ export function validateConfig(input: unknown): Config {
 		throw new Error('Config | Requires id, login, client_id and token | Run with --gen-token')
 	}
 
+	if (record.lang !== undefined) config.lang = language(record.lang)
+
 	return config
+}
+
+export function language(value: unknown): Language {
+	if (!LANGUAGES.includes(value as Language)) throw new Error('Language must be ' + LANGUAGES.join(' or '))
+
+	return value as Language
 }
