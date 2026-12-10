@@ -76,11 +76,11 @@ jobs:
             - name: Package Windows executable
               if: runner.os == 'Windows'
               shell: pwsh
-              run: Compress-Archive -LiteralPath dist/badge-farmer.exe -DestinationPath dist/${{ steps.archive.outputs.name }}.zip
+              run: Compress-Archive -LiteralPath dist/badge-farmer.exe, README-EN.txt, README-RU.txt -DestinationPath dist/${{ steps.archive.outputs.name }}.zip
 
             - name: Package Unix executable
               if: runner.os != 'Windows'
-              run: tar -czf dist/${{ steps.archive.outputs.name }}.tar.gz -C dist badge-farmer
+              run: tar -czf dist/${{ steps.archive.outputs.name }}.tar.gz README-EN.txt README-RU.txt -C dist badge-farmer
 
             - name: Upload build
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

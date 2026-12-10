@@ -1,1 +1,3 @@
 * text=auto eol=lf
+README-EN.txt text eol=crlf
+README-RU.txt text eol=crlf

@@ -23,6 +23,8 @@ Extract the archive into a folder where you want to keep the program and its set
 
 The executable is named `badge-farmer.exe` on Windows and `badge-farmer` on Linux and macOS.
 
+The archive also contains [README-EN.txt](README-EN.txt), a short guide you can open in Notepad.
+
 If no release is available yet, follow [Manual installation](#manual-installation).
 
 ### Set up your Twitch account
