@@ -5,6 +5,7 @@ import { createLogger } from './logger.ts'
 import { menu } from './menu.ts'
 import { cancellable, collect, listBadges } from './run.ts'
 import { setLanguage, t, translateError, type Language } from './messages.ts'
+import { checkUpdate, currentVersion, installUpdate, removeOldExecutable } from './update.ts'
 
 let log = createLogger()
 
@@ -26,7 +27,7 @@ function argumentsFor(args: string[]) {
 			index++
 		} else if (argument === '--debug') {
 			debug = true
-		} else if (['--help', '--list', '--gen-token', '--start'].includes(argument) && !mode) {
+		} else if (['--help', '--list', '--gen-token', '--start', '--update'].includes(argument) && !mode) {
 			mode = argument.slice(2)
 		} else {
 			throw new Error('Unknown argument or conflicting modes | Use --help')
@@ -47,6 +48,7 @@ async function main() {
 
 	log = createLogger({ debug })
 	if (lang) setLanguage(lang)
+	await removeOldExecutable()
 
 	if (mode === 'help') {
 		const section = (title: string, rows: [string, string][]) => [title, ...rows.map(([name, text]) => '  ' + name.padEnd(18) + text)]
@@ -59,7 +61,8 @@ async function main() {
 					[t.help.none, t.help.menu],
 					['--start', t.help.start],
 					['--list', t.help.list],
-					['--gen-token', t.help.genToken]
+					['--gen-token', t.help.genToken],
+					['--update', t.help.update]
 				]),
 				'',
 				...section(t.help.options, [
@@ -76,6 +79,18 @@ async function main() {
 
 	if (mode === 'menu') return menu({ configPath, debug, lang })
 
+	if (mode === 'update') {
+		return cancellable('Cancelled', async signal => {
+			const release = await checkUpdate(signal)
+
+			if (!release) return log.info(t.update.upToDate(currentVersion))
+
+			log.info(t.update.downloading(release.version))
+			await installUpdate(release, signal)
+			log.success(t.update.installed(release.version))
+		})
+	}
+
 	if (mode === 'gen-token') return cancellable('Token generation cancelled', signal => generateToken(configPath, signal, log, lang))
 
 	const config = validateConfig(await readConfig(configPath))
@@ -84,6 +99,13 @@ async function main() {
 	setLanguage(lang ?? config.lang ?? 'en')
 
 	if (mode === 'list') return cancellable('Cancelled', signal => listBadges(config, signal, log))
+
+	// servers are not changed without asking: a new release is only announced
+	if (Bun.isStandaloneExecutable) {
+		checkUpdate(AbortSignal.timeout(10_000))
+			.then(release => release && log.info(t.update.announce(release.version)))
+			.catch(error => log.debug('[UPDATE] Check failed | ' + (error instanceof Error ? error.message : String(error))))
+	}
 
 	await cancellable('Shutdown requested', signal => collect(config, configPath, signal, log))
 }

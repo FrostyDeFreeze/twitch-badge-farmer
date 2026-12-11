@@ -6,6 +6,7 @@ import { createLogger, type Logger } from './logger.ts'
 import { LANGUAGES, setLanguage, t, translateError, type Language } from './messages.ts'
 import { cancellable, collect, listBadges } from './run.ts'
 import type { Config } from './types.ts'
+import { checkUpdate, installUpdate, restart, type Release } from './update.ts'
 
 interface MenuOptions {
 	configPath: string
@@ -67,7 +68,29 @@ export async function signOut(configPath: string, file: Record<string, unknown>,
 	log.success(t.menu.signedOutDone)
 }
 
+async function updateNow(release: Release, log: Logger) {
+	log.info(t.update.downloading(release.version))
+	await cancellable('Cancelled', signal => installUpdate(release, signal))
+	log.success(t.update.restarting(release.version))
+	await restart()
+}
+
 export async function menu({ configPath, debug, lang, input = process.stdin, output = process.stdout }: MenuOptions) {
+	let update: Release | null = null
+	// the startup offer is made once; item 6 stays for later
+	let offered = false
+
+	// only a built executable checks on its own, so tests and source runs never reach GitHub
+	if (Bun.isStandaloneExecutable) {
+		try {
+			update = await checkUpdate(AbortSignal.timeout(5000))
+		} catch (error) {
+			if (!(error instanceof Error)) throw error
+
+			createLogger({ debug }).debug('[UPDATE] Check failed | ' + error.message)
+		}
+	}
+
 	while (true) {
 		const { file, config, problem } = await load(configPath)
 		const language = lang ?? (LANGUAGES.includes(file?.lang as Language) ? (file!.lang as Language) : 'en')
@@ -89,16 +112,32 @@ export async function menu({ configPath, debug, lang, input = process.stdin, out
 				'',
 				`Badge Farmer v${version} | ` + (config ? t.account + config.login : t.menu.signedOut),
 				...(problem ? [problem] : []),
+				...(update ? [t.update.available(update.version)] : []),
 				'',
 				'[1] ' + t.menu.start,
 				'[2] ' + t.menu.list,
 				'[3] ' + t.menu.signIn,
 				'[4] ' + t.menu.signOut,
 				'[5] ' + t.menu.otherLanguage,
+				'[6] ' + (update ? t.update.updateTo(update.version) : t.update.check),
 				'[0] ' + t.menu.exit,
 				''
 			].join('\n') + '\n'
 		)
+
+		if (update && !offered) {
+			offered = true
+
+			try {
+				if (await confirm(t.update.confirm(update.version))) await updateNow(update, log)
+			} catch (error) {
+				if (!(error instanceof Error)) throw error
+
+				log.error(translateError(error.message))
+			}
+
+			continue
+		}
 
 		const choice = await ask(t.menu.choose, input, output)
 
@@ -126,6 +165,13 @@ export async function menu({ configPath, debug, lang, input = process.stdin, out
 			} else if (choice === '5') {
 				lang = language === 'ru' ? 'en' : 'ru'
 				if (file) await saveConfig(configPath, { ...file, lang })
+			} else if (choice === '6') {
+				await cancellable('Cancelled', async signal => {
+					update = await checkUpdate(signal)
+				})
+
+				if (!update) log.info(t.update.upToDate(version))
+				else if (await confirm(t.update.confirm(update.version))) await updateNow(update, log)
 			} else {
 				log.warn(t.menu.unknownChoice)
 			}

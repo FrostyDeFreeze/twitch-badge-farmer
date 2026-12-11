@@ -18,6 +18,7 @@ A menu opens. Type an item number and press Enter:
 [3] Sign in to Twitch
 [4] Sign out
 [5] Русский
+[6] Check for updates
 [0] Exit
 
 If Windows says "Windows protected your PC", choose "More info", then "Run anyway".
@@ -45,13 +46,15 @@ Choose 4 (sign out), then 3 (sign in to the other account).
 
 5. UPDATING
 
-Close the program, replace badge-farmer.exe with the new one, keep config.json in the same folder.
+When a new version is out, the menu offers it on launch: answer y and the program
+downloads it, replaces itself and restarts. Item 6 checks at any time.
+By hand: close the program, replace badge-farmer.exe, keep config.json in the same folder.
 
 
 IF SOMETHING GOES WRONG
 
 "Authorization rejected" — choose 3 again and sign in with the same account.
-"Update the program" — download the latest release:
+"Update the program" — choose 6 in the menu or download the latest release:
 https://github.com/FrostyDeFreeze/twitch-badge-farmer/releases
 A badge never shows up — run the program from a console with --debug
 (.\badge-farmer.exe --list --debug), it shows why badges are skipped.

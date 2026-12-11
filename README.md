@@ -12,26 +12,26 @@ The program uses Twitch's internal API and the TV app client. Twitch does not of
 
 Download a ready-to-run version from [Releases](https://github.com/FrostyDeFreeze/twitch-badge-farmer/releases).
 
-Open the latest release and download the archive for your system from **Assets**.
+Open the latest release and download the file for your system from **Assets**. A single file is enough: there is nothing to install or extract.
 
-| System                   | Download                               |
-| ------------------------ | -------------------------------------- |
-| Windows x64              | badge-farmer-vX.Y.Z-windows-x64.zip    |
-| Linux x64                | badge-farmer-vX.Y.Z-linux-x64.tar.gz   |
-| macOS with Apple Silicon | badge-farmer-vX.Y.Z-macos-arm64.tar.gz |
-| macOS with an Intel chip | badge-farmer-vX.Y.Z-macos-x64.tar.gz   |
+| System                   | File                         |
+| ------------------------ | ---------------------------- |
+| Windows x64              | badge-farmer-windows-x64.exe |
+| Linux x64                | badge-farmer-linux-x64       |
+| macOS with Apple Silicon | badge-farmer-macos-arm64     |
+| macOS with an Intel chip | badge-farmer-macos-x64       |
 
-Extract the archive into a folder where you want to keep the program and its settings.
+Put the file in its own folder: the program keeps its settings next to it. You can rename it, for example to `badge-farmer.exe` as in the examples below; updates keep working under any name.
 
-The executable is named `badge-farmer.exe` on Windows and `badge-farmer` on Linux and macOS.
+On Linux and macOS, make the downloaded file executable once: `chmod +x badge-farmer-linux-x64` (or the macOS file name).
 
-The archive also contains [README-EN.txt](README-EN.txt), a short guide you can open in Notepad.
+The release also has archives (`badge-farmer-vX.Y.Z-<system>.zip` / `.tar.gz`) with the same program, already named `badge-farmer.exe` / `badge-farmer` and executable, plus [README-EN.txt](README-EN.txt), a short guide you can open in Notepad.
 
 If no release is available yet, follow [Manual installation](#manual-installation).
 
 ### Set up your Twitch account
 
-Double-click `badge-farmer.exe` (on macOS, `badge-farmer`; on Linux, run `./badge-farmer` in a terminal). A menu opens:
+Double-click the program (on Linux, run it in a terminal, for example `./badge-farmer-linux-x64`). A menu opens:
 
 ```
 [1] Start collecting badges
@@ -39,6 +39,7 @@ Double-click `badge-farmer.exe` (on macOS, `badge-farmer`; on Linux, run `./badg
 [3] Sign in to Twitch
 [4] Sign out
 [5] Русский
+[6] Check for updates
 [0] Exit
 ```
 
@@ -70,7 +71,11 @@ Use the TV Client ID from `config.example.json` in the source files and leave th
 
 ### Updating
 
-Stop the program before replacing it with a newer version.
+From version 1.4.0 on, the program checks for a new release when the menu opens and offers to install it. Answer `y`: it downloads the executable for your system, checks it against the release's `SHA256SUMS`, replaces itself and restarts in the same window. Menu item `6` checks again at any time. The previous executable stays next to it with `.old` added to its name until the next launch.
+
+On a server, `--start` only logs that a new version is available; run `.\badge-farmer.exe --update`, then restart the service. The program needs write access to its own folder to update itself.
+
+To update by hand, stop the program and replace the executable with the new one.
 
 Keep your existing `config.json` in the same folder as the new executable, or copy it there if you extract the update into a new folder.
 
@@ -113,6 +118,7 @@ Double-click the program and choose a menu item by its number:
 - `3` signs in; when you are already signed in, it asks first and revokes the old token
 - `4` signs out: the token is revoked at Twitch and removed from `config.json`
 - `5` switches the language and saves it
+- `6` checks for a new version and installs it after you confirm
 - `0` closes the program
 
 To switch accounts, sign out with `4`, then sign in with `3`.
@@ -149,6 +155,7 @@ On Linux or macOS, use `./badge-farmer` in place of `.\badge-farmer.exe` in the 
 | `--start`               | Keep collecting badges and checking for new ones           |
 | `--list`                | List available badges without starting a viewing session   |
 | `--gen-token`           | Sign in through Twitch and save your account configuration |
+| `--update`              | Download and install the latest version                    |
 | `--help`                | Show the available commands                                |
 | `--debug`               | Show technical details and reasons why badges were skipped |
 | `--config account.json` | Use a different configuration file                         |
@@ -206,7 +213,7 @@ Keep the program running so it comes back for later windows, or restart it to co
 
 **`Found 0 available badges`, or a badge is missing from the list.** Run `.\badge-farmer.exe --list --debug` in a terminal. Each skipped badge is listed with its reason, such as `Already owned`, `Paid or unknown cost` or `Event has not started`.
 
-**`Persisted query unavailable | Update the program`.** Twitch has changed its internal requests. Download the latest version of the program.
+**`Persisted query unavailable | Update the program`.** Twitch has changed its internal requests. Choose `6` in the menu or download the latest version of the program.
 
 **`Authorization rejected | Run with --gen-token`.** The token is no longer valid. Choose `3` in the menu or run `--gen-token`, and sign in with the same account.
 
