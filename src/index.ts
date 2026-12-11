@@ -1,29 +1,18 @@
-import { basename, resolve } from 'node:path'
-import { setTimeout as pause } from 'node:timers/promises'
+import { basename, dirname, join, resolve } from 'node:path'
 import { language, readConfig, validateConfig } from './config.ts'
 import { generateToken } from './gen-token.ts'
-import { buildTasks, describeSkipped } from './catalog.ts'
-import { fetchJson } from './fetch.ts'
-import { Twitch } from './twitch.ts'
-import { Collector, nextWindowAt } from './collector.ts'
-import { loadState, saveState } from './state.ts'
-import { createLogger, duration } from './logger.ts'
+import { createLogger } from './logger.ts'
+import { menu } from './menu.ts'
+import { cancellable, collect, listBadges } from './run.ts'
 import { setLanguage, t, translateError, type Language } from './messages.ts'
-import type { Task } from './types.ts'
 
 let log = createLogger()
 
-function nextWindow(task: Task, now: number) {
-	const at = nextWindowAt(task, now)
-
-	return at === null ? '' : new Date(at).toISOString()
-}
-
 function argumentsFor(args: string[]) {
-	let mode = 'start'
+	let mode = ''
 	let debug = false
 	let lang: Language | undefined
-	let configPath = resolve('config.json')
+	let configPath = ''
 
 	for (let index = 0; index < args.length; index++) {
 		const argument = args[index]!
@@ -37,12 +26,18 @@ function argumentsFor(args: string[]) {
 			index++
 		} else if (argument === '--debug') {
 			debug = true
-		} else if (['--help', '--list', '--gen-token'].includes(argument) && mode === 'start') {
+		} else if (['--help', '--list', '--gen-token', '--start'].includes(argument) && !mode) {
 			mode = argument.slice(2)
 		} else {
 			throw new Error('Unknown argument or conflicting modes | Use --help')
 		}
 	}
+
+	// a double-click opens a console window, so the menu shows; supervisors and services without one start collecting
+	if (!mode) mode = process.stdin.isTTY && process.stdout.isTTY ? 'menu' : 'start'
+	// macOS starts a program double-clicked in Finder in the home folder, so the menu keeps its config next to the executable
+	if (!configPath)
+		configPath = mode === 'menu' && Bun.isStandaloneExecutable ? join(dirname(process.execPath), 'config.json') : resolve('config.json')
 
 	return { mode, configPath, debug, lang }
 }
@@ -61,7 +56,8 @@ async function main() {
 				t.help.usage + (Bun.isStandaloneExecutable ? basename(process.execPath) : 'bun src/index.ts') + ' ' + t.help.arguments,
 				'',
 				...section(t.help.modes, [
-					[t.help.none, t.help.start],
+					[t.help.none, t.help.menu],
+					['--start', t.help.start],
 					['--list', t.help.list],
 					['--gen-token', t.help.genToken]
 				]),
@@ -78,128 +74,18 @@ async function main() {
 		return
 	}
 
-	const controller = new AbortController()
+	if (mode === 'menu') return menu({ configPath, debug, lang })
 
-	if (mode === 'gen-token') {
-		const stop = () => controller.abort(new Error('Token generation cancelled'))
-
-		process.once('SIGINT', stop)
-		process.once('SIGTERM', stop)
-
-		try {
-			await generateToken(configPath, controller.signal, log, lang)
-		} finally {
-			process.off('SIGINT', stop)
-			process.off('SIGTERM', stop)
-		}
-
-		return
-	}
+	if (mode === 'gen-token') return cancellable('Token generation cancelled', signal => generateToken(configPath, signal, log, lang))
 
 	const config = validateConfig(await readConfig(configPath))
 
 	log = createLogger({ debug, token: config.token })
 	setLanguage(lang ?? config.lang ?? 'en')
 
-	if (mode === 'list') {
-		const twitch = new Twitch(config, controller.signal, log)
-		const [catalog, globals, owned, campaigns, discovered] = await Promise.all([
-			fetchJson('https://api.streamdatabase.com/events', { signal: controller.signal, label: 'StreamDatabase' }),
-			twitch.globalBadges(),
-			twitch.badges(),
-			twitch.inventory(),
-			twitch.discoverRewards()
-		])
+	if (mode === 'list') return cancellable('Cancelled', signal => listBadges(config, signal, log))
 
-		const now = Date.now()
-		const { tasks, skipped } = buildTasks(catalog, owned, now, globals, campaigns, discovered)
-
-		console.table(
-			tasks.map(task => ({
-				[t.columns.title]: task.title,
-				[t.columns.viewing]: task.minutes + ' ' + t.min + (task.days ? t.perDay(task.days) : ''),
-				[t.columns.progress]: task.daily
-					? `${task.daily.completedDays}/${task.daily.requiredDays} ${t.daysCount}, ${task.serverMinutes}/${task.minutes} ${t.minToday}`
-					: '',
-				[t.columns.nextWindow]: nextWindow(task, now),
-				[t.columns.categories]:
-					(task.categoryNames[0] || t.anyCategory) + (task.categoryNames.length > 1 ? ' + ' + (task.categoryNames.length - 1) : ''),
-				[t.columns.channels]: task.channels.map(channel => channel.login).join(', ') || t.anyChannel
-			}))
-		)
-
-		log.info(t.badgesFound(tasks.length))
-		log.debug(`[CATALOG] Refreshed | Available: ${tasks.length} | Skipped: ${skipped.length}`)
-
-		for (const message of describeSkipped(skipped)) {
-			log.debug(message)
-		}
-
-		return
-	}
-
-	const statePath = configPath + '.state.json'
-	const state = await loadState(statePath, config.id)
-	const collector = new Collector({
-		config,
-		signal: controller.signal,
-		twitch: new Twitch(config, controller.signal, log),
-		state,
-		save: value => saveState(statePath, value),
-		log
-	})
-
-	const stop = () => controller.abort(new Error('Shutdown requested'))
-	const onMessage = (message: unknown) => {
-		if (message === 'shutdown') stop()
-	}
-
-	process.once('SIGINT', stop)
-	process.once('SIGTERM', stop)
-	process.on('message', onMessage)
-
-	let failures = 0
-
-	try {
-		log.info(t.account + config.login)
-		log.debug('[SYSTEM] State file | ' + statePath)
-
-		while (!controller.signal.aborted) {
-			let delay
-
-			try {
-				delay = await collector.step()
-				failures = 0
-			} catch (error) {
-				if (!(error instanceof Error)) throw error
-
-				if (controller.signal.aborted) break
-				if (error.fatal) throw error
-
-				collector.interrupt()
-				failures++
-
-				delay = Math.max(Math.min(10_000 * 2 ** Math.min(failures - 1, 5), 300_000), error.retryAfterMs || 0)
-
-				log.warn(t.updateFailed + ' | ' + t.retryingIn + duration(delay))
-				log.debug('[SYSTEM] Step failed | ' + error.message)
-			}
-
-			try {
-				await pause(Math.max(1, delay), undefined, { signal: controller.signal })
-			} catch (error) {
-				if (!(error instanceof Error)) throw error
-
-				if (!controller.signal.aborted) throw error
-			}
-		}
-	} finally {
-		process.off('message', onMessage)
-
-		await collector.persist()
-
-		log.info(t.stopped)
-	}
+	await cancellable('Shutdown requested', signal => collect(config, configPath, signal, log))
 }
 
 main().catch(error => {

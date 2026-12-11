@@ -4,6 +4,8 @@ Collects global Twitch badges that are awarded for watching streams.
 
 [Русская версия](README.ru.md)
 
+Updates and release news: [t.me/badge_farmer](https://t.me/badge_farmer)
+
 The program uses Twitch's internal API and the TV app client. Twitch does not officially support this, so use it at your own risk.
 
 ## Installation
@@ -29,27 +31,28 @@ If no release is available yet, follow [Manual installation](#manual-installatio
 
 ### Set up your Twitch account
 
-Open a terminal in the extracted folder.
+Double-click `badge-farmer.exe` (on macOS, `badge-farmer`; on Linux, run `./badge-farmer` in a terminal). A menu opens:
 
-On Windows, open the folder in File Explorer, type `powershell` in the address bar and press **Enter**.
-
-Run this command on Windows:
-
-```powershell
-.\badge-farmer.exe --gen-token
+```
+[1] Start collecting badges
+[2] Available badges
+[3] Sign in to Twitch
+[4] Sign out
+[5] Русский
+[0] Exit
 ```
 
-On Linux or macOS, run:
+If Windows shows "Windows protected your PC", choose **More info → Run anyway**. If macOS refuses to open the program, open **System Settings → Privacy & Security** and choose **Open Anyway**.
 
-```sh
-./badge-farmer --gen-token
-```
+Type `3` and press **Enter**, then:
 
 1. Sign in to the Twitch account you want to use in the browser window that opens.
-2. Complete the authorization on Twitch. If prompted, enter the activation code shown in the terminal.
-3. Return to the terminal and wait for the `Config saved` message.
+2. Complete the authorization on Twitch. If prompted, enter the activation code shown in the program window.
+3. Return to the program window and wait for the `Config saved` message.
 
-If the browser does not open, use the activation link printed in the terminal.
+If the browser does not open, use the activation link printed in the program window.
+
+From a terminal, `.\badge-farmer.exe --gen-token` does the same.
 
 The program creates `config.json` with your account details and token, so you do not need to fill in any fields yourself.
 
@@ -75,7 +78,7 @@ You can reuse this file after an update without generating a new token, as long 
 
 You can also keep `config.json.state.json`, which stores pauses and daily progress between launches. It is optional: without it the program rebuilds everything from Twitch.
 
-If Twitch later rejects your authorization, run `--gen-token` again and sign in with the same account.
+If Twitch later rejects your authorization, choose `3` in the menu (or run `--gen-token`) again and sign in with the same account.
 
 ## Manual installation
 
@@ -97,26 +100,39 @@ Otherwise, create it by running this command and following the Twitch authorizat
 bun run gen-token
 ```
 
-Start the program with `bun run start`, or list available badges with `bun run list`.
+Open the menu with `bun run start`, or list available badges with `bun run list`.
 
 To use the CLI options below, add them to the start command, for example `bun run start --debug` or `bun run start --config account.json`.
 
 ## Usage
 
+Double-click the program and choose a menu item by its number:
+
+- `1` collects badges until you press **Ctrl+C**, then returns to the menu; keep the window open while collecting
+- `2` lists available badges and the progress Twitch reports for each, without watching
+- `3` signs in; when you are already signed in, it asks first and revokes the old token
+- `4` signs out: the token is revoked at Twitch and removed from `config.json`
+- `5` switches the language and saves it
+- `0` closes the program
+
+To switch accounts, sign out with `4`, then sign in with `3`.
+
+The menu keeps `config.json` next to the executable.
+
+### Command line
+
 Run commands from the folder containing the program and your `config.json`.
 
-The program runs in the terminal, so keep it open while collecting badges.
-
-Start collecting on Windows:
+Without a mode the program opens the menu; use `--start` to collect right away:
 
 ```powershell
-.\badge-farmer.exe
+.\badge-farmer.exe --start
 ```
 
 On Linux or macOS:
 
 ```sh
-./badge-farmer
+./badge-farmer --start
 ```
 
 To see available badges without starting a viewing session, add `--list`:
@@ -129,7 +145,8 @@ On Linux or macOS, use `./badge-farmer` in place of `.\badge-farmer.exe` in the 
 
 | Option                  | What it does                                               |
 | ----------------------- | ---------------------------------------------------------- |
-| No option               | Keep collecting badges and checking for new ones           |
+| No option               | Open the menu; without a console window, collect badges    |
+| `--start`               | Keep collecting badges and checking for new ones           |
 | `--list`                | List available badges without starting a viewing session   |
 | `--gen-token`           | Sign in through Twitch and save your account configuration |
 | `--help`                | Show the available commands                                |
@@ -143,7 +160,7 @@ You can combine `--debug` and `--config` with a mode, for example:
 .\badge-farmer.exe --list --debug --config account.json
 ```
 
-To keep a language without the option, add `"lang": "ru"` to `config.json`, or sign in with `--gen-token --lang ru`, which saves it. Debug lines stay in English.
+To keep a language without the option, choose `5` in the menu, add `"lang": "ru"` to `config.json`, or sign in with `--gen-token --lang ru`; each saves it. Debug lines stay in English.
 
 To set up a separate configuration file, run `.\badge-farmer.exe --gen-token --config account.json`.
 
@@ -176,7 +193,7 @@ A day is a rolling 24-hour window, not a calendar date. If you skip a day, compl
 
 For Pokémon evolutions, the program picks the right evolution path itself and does not change the badges shown in your chat. Each stage requires the badge from the previous stage. If the first stage is awarded for a subscription or a gifted subscription, the program continues the chain only after Twitch has counted that subscription. The program never buys anything.
 
-Keep the program running so it comes back for later windows, or restart it to continue from Twitch's progress. `--list` shows the daily requirement and current progress without starting a viewing session or changing the selected path.
+Keep the program running so it comes back for later windows, or restart it to continue from Twitch's progress. Menu item `2` and `--list` show the daily requirement and current progress without starting a viewing session or changing the selected path.
 
 ## Limitations
 
@@ -187,10 +204,10 @@ Keep the program running so it comes back for later windows, or restart it to co
 
 ## Troubleshooting
 
-**`Found 0 available badges`, or a badge is missing from the list.** Run the program with `--debug`. Each skipped badge is listed with its reason, such as `Already owned`, `Paid or unknown cost` or `Event has not started`.
+**`Found 0 available badges`, or a badge is missing from the list.** Run `.\badge-farmer.exe --list --debug` in a terminal. Each skipped badge is listed with its reason, such as `Already owned`, `Paid or unknown cost` or `Event has not started`.
 
 **`Persisted query unavailable | Update the program`.** Twitch has changed its internal requests. Download the latest version of the program.
 
-**`Authorization rejected | Run with --gen-token`.** The token is no longer valid. Run `--gen-token` and sign in with the same account.
+**`Authorization rejected | Run with --gen-token`.** The token is no longer valid. Choose `3` in the menu or run `--gen-token`, and sign in with the same account.
 
 **Progress does not increase.** Make sure only one instance is running and nobody is watching other streams on this account. If progress stalls for 5 minutes, the program switches to another channel on its own.

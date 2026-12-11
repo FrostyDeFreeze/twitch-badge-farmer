@@ -154,5 +154,6 @@ declare global {
 		status?: number | undefined
 		fatal?: boolean | undefined
 		retryAfterMs?: number | undefined
+		cancelled?: boolean | undefined
 	}
 }

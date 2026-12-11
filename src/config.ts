@@ -1,6 +1,7 @@
 import type { Config } from './types.ts'
 import { LANGUAGES, type Language } from './messages.ts'
-import { readFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { readFile, rename, unlink, writeFile } from 'node:fs/promises'
 
 export async function readConfig(path: string | URL): Promise<unknown> {
 	let text
@@ -51,4 +52,21 @@ export function language(value: unknown): Language {
 	if (!LANGUAGES.includes(value as Language)) throw new Error('Language must be ' + LANGUAGES.join(' or '))
 
 	return value as Language
+}
+
+export async function saveConfig(path: string, config: object) {
+	const temp = path + '.' + randomUUID() + '.tmp'
+
+	try {
+		await writeFile(temp, JSON.stringify(config, null, '\t') + '\n', { encoding: 'utf8', mode: 0o600, flag: 'wx', flush: true })
+		await rename(temp, path)
+	} catch (error) {
+		if (!(error instanceof Error)) throw error
+
+		throw new Error('Config | Could not save (' + error.code + ') | Original file kept')
+	} finally {
+		await unlink(temp).catch(error => {
+			if (error.code !== 'ENOENT') throw error
+		})
+	}
 }

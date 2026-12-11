@@ -20,13 +20,21 @@ interface TokenIdentity {
 }
 
 import { spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { writeFile, rename, unlink } from 'node:fs/promises'
 import { setTimeout as pause } from 'node:timers/promises'
-import { readConfig, validateConfig } from './config.ts'
+import { readConfig, saveConfig, validateConfig } from './config.ts'
 import { fetchJson, fetchResponse } from './fetch.ts'
 import { createLogger } from './logger.ts'
 import { t, type Language } from './messages.ts'
+
+// Twitch answers 400 for a token it no longer knows, which counts as revoked
+export async function revokeToken(clientId: string, token: string) {
+	await fetchResponse('https://id.twitch.tv/oauth2/revoke', {
+		method: 'POST',
+		label: 'OAuth revoke',
+		allowedStatuses: [400],
+		body: new URLSearchParams({ client_id: clientId, token })
+	})
+}
 
 export async function generateToken(configPath: string, signal?: AbortSignal, log = createLogger(), lang?: Language) {
 	const clientId = typeof example?.client_id === 'string' ? example.client_id.trim() : ''
@@ -165,22 +173,29 @@ export async function generateToken(configPath: string, signal?: AbortSignal, lo
 	}
 
 	const config = { ...existing, ...validateConfig({ id: user.id, login: user.login, client_id: clientId, token }), ...(lang && { lang }) }
-	const temp = configPath + '.' + randomUUID() + '.tmp'
 
 	signal?.throwIfAborted()
+	await saveConfig(configPath, config)
+
+	log.success(t.configSaved(config.login))
+
+	let replaced
 
 	try {
-		await writeFile(temp, JSON.stringify(config, null, '\t') + '\n', { encoding: 'utf8', mode: 0o600, flag: 'wx', flush: true })
-		await rename(temp, configPath)
+		replaced = validateConfig(existing)
+	} catch {
+		return
+	}
+
+	if (replaced.token === config.token) return
+
+	// a new sign-in leaves the old token working at Twitch, so it is revoked once the new one is saved
+	try {
+		await revokeToken(replaced.client_id, replaced.token)
+		log.debug('[AUTH] Replaced token revoked')
 	} catch (error) {
 		if (!(error instanceof Error)) throw error
 
-		throw new Error('Config | Could not save (' + error.code + ') | Original file kept')
-	} finally {
-		await unlink(temp).catch(error => {
-			if (error.code !== 'ENOENT') throw error
-		})
+		log.debug('[AUTH] Could not revoke the replaced token | ' + error.message)
 	}
-
-	log.success(t.configSaved(config.login))
 }
