@@ -19,6 +19,7 @@ A menu opens. Type an item number and press Enter:
 [4] Sign out
 [5] Русский
 [6] Check for updates
+[7] Badges in the browser, with pictures
 [0] Exit
 
 If Windows says "Windows protected your PC", choose "More info", then "Run anyway".
@@ -34,7 +35,7 @@ A config.json file appears next to the program. Never share it: it holds your to
 
 3. COLLECTING
 
-Choose 2 to see available badges and the progress on each.
+Choose 2 to see available badges and the progress on each, or 7 for a page with pictures.
 Choose 1 to start collecting. Keep the window open while it collects.
 Ctrl+C stops collecting and returns to the menu.
 
@@ -56,7 +57,7 @@ IF SOMETHING GOES WRONG
 "Authorization rejected" — choose 3 again and sign in with the same account.
 "Update the program" — choose 6 in the menu or download the latest release:
 https://github.com/FrostyDeFreeze/twitch-badge-farmer/releases
-A badge never shows up — run the program from a console with --debug
-(.\badge-farmer.exe --list --debug), it shows why badges are skipped.
+A badge never shows up — choose 7 and open "Not collected" at the bottom of the page:
+it says why each badge is skipped. Technical details: .\badge-farmer.exe --list --debug
 Progress does not grow — run only one copy of the program and do not watch Twitch
 on this account while it collects.

@@ -40,6 +40,7 @@ Double-click the program (on Linux, run it in a terminal, for example `./badge-f
 [4] Sign out
 [5] Русский
 [6] Check for updates
+[7] Badges in the browser, with pictures
 [0] Exit
 ```
 
@@ -119,6 +120,7 @@ Double-click the program and choose a menu item by its number:
 - `4` signs out: the token is revoked at Twitch and removed from `config.json`
 - `5` switches the language and saves it
 - `6` checks for a new version and installs it after you confirm
+- `7` saves `badges.html` next to the program and opens it: each badge with its picture, Twitch's description, progress, next window, event end, categories and channel links, plus the badges that are not collected (grouped by reason) and the ones you already have
 - `0` closes the program
 
 To switch accounts, sign out with `4`, then sign in with `3`.
@@ -158,6 +160,7 @@ On Linux or macOS, use `./badge-farmer` in place of `.\badge-farmer.exe` in the 
 | `--update`              | Download and install the latest version                    |
 | `--help`                | Show the available commands                                |
 | `--debug`               | Show technical details and reasons why badges were skipped |
+| `--html`                | With `--list`: save the badge page `badges.html` instead   |
 | `--config account.json` | Use a different configuration file                         |
 | `--lang ru`             | Show messages in Russian (`en` by default)                 |
 
@@ -211,7 +214,7 @@ Keep the program running so it comes back for later windows, or restart it to co
 
 ## Troubleshooting
 
-**`Found 0 available badges`, or a badge is missing from the list.** Run `.\badge-farmer.exe --list --debug` in a terminal. Each skipped badge is listed with its reason, such as `Already owned`, `Paid or unknown cost` or `Event has not started`.
+**`Found 0 available badges`, or a badge is missing from the list.** Choose `7` in the menu and open **Not collected** at the bottom of the page: badges are grouped by the reason they are skipped, such as a paid badge, a random reward or an event that has not started. For the technical reason, run `.\badge-farmer.exe --list --debug` in a terminal.
 
 **`Persisted query unavailable | Update the program`.** Twitch has changed its internal requests. Choose `6` in the menu or download the latest version of the program.
 

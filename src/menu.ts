@@ -1,10 +1,11 @@
+import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { version } from '../package.json'
 import { readConfig, saveConfig, validateConfig } from './config.ts'
 import { generateToken, revokeToken } from './gen-token.ts'
 import { createLogger, type Logger } from './logger.ts'
 import { LANGUAGES, setLanguage, t, translateError, type Language } from './messages.ts'
-import { cancellable, collect, listBadges } from './run.ts'
+import { badgePage, cancellable, collect, listBadges } from './run.ts'
 import type { Config } from './types.ts'
 import { checkUpdate, installUpdate, restart, type Release } from './update.ts'
 
@@ -120,6 +121,7 @@ export async function menu({ configPath, debug, lang, input = process.stdin, out
 				'[4] ' + t.menu.signOut,
 				'[5] ' + t.menu.otherLanguage,
 				'[6] ' + (update ? t.update.updateTo(update.version) : t.update.check),
+				'[7] ' + t.menu.page,
 				'[0] ' + t.menu.exit,
 				''
 			].join('\n') + '\n'
@@ -144,14 +146,16 @@ export async function menu({ configPath, debug, lang, input = process.stdin, out
 		if (choice === null || choice === '0') return
 
 		try {
-			if (choice === '1' || choice === '2') {
+			if (choice === '1' || choice === '2' || choice === '7') {
 				if (!config) {
 					log.warn(t.menu.signInFirst)
 				} else if (choice === '1') {
 					log.info(t.menu.stopHint)
 					await cancellable('Shutdown requested', signal => collect(config, configPath, signal, log))
-				} else {
+				} else if (choice === '2') {
 					await cancellable('Cancelled', signal => listBadges(config, signal, log))
+				} else {
+					await cancellable('Cancelled', signal => badgePage(config, join(dirname(configPath), 'badges.html'), signal, log))
 				}
 			} else if (choice === '3') {
 				if (config && !(await confirm(t.menu.confirmSignIn(config.login)))) continue

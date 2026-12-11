@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises'
 import { setTimeout as pause } from 'node:timers/promises'
 import { buildTasks, describeSkipped } from './catalog.ts'
 import { fetchJson } from './fetch.ts'
@@ -7,7 +8,9 @@ import { dailyProgress, matchesReward } from './rewards.ts'
 import { loadState, saveState } from './state.ts'
 import { duration, type Logger } from './logger.ts'
 import { t } from './messages.ts'
-import type { Campaign, Config, Task } from './types.ts'
+import { openInBrowser } from './gen-token.ts'
+import { renderPage } from './page.ts'
+import type { BadgeDetails, Campaign, Config, Task } from './types.ts'
 
 // runs one action until Ctrl+C, SIGTERM or a supervisor 'shutdown' message cancels it; a cancelled action throws the reason
 export async function cancellable(reason: string, action: (signal: AbortSignal) => Promise<void>) {
@@ -64,39 +67,68 @@ function progress(task: Task) {
 	return task.serverMinutes === undefined ? t.notStarted : `${task.serverMinutes}/${task.minutes} ${t.min}`
 }
 
-export async function listBadges(config: Config, signal: AbortSignal, log: Logger) {
+async function loadBadges(config: Config, signal: AbortSignal, log: Logger, withDetails = false) {
 	const twitch = new Twitch(config, signal, log)
-	const [catalog, globals, owned, campaigns, discovered] = await Promise.all([
+	const [catalog, globals, owned, campaigns, discovered, details] = await Promise.all([
 		fetchJson('https://api.streamdatabase.com/events', { signal, label: 'StreamDatabase' }),
 		twitch.globalBadges(),
 		twitch.badges(),
 		twitch.inventory(),
-		twitch.discoverRewards()
+		twitch.discoverRewards(),
+		withDetails
+			? twitch.badgeDetails().catch(error => {
+					if (!(error instanceof Error) || error.fatal || signal.aborted) throw error
+
+					log.debug('[TWITCH] Badge details unavailable | ' + error.message)
+
+					return new Map<string, BadgeDetails>()
+				})
+			: new Map<string, BadgeDetails>()
 	])
 
 	const now = Date.now()
 	const { tasks, skipped } = buildTasks(catalog, owned, now, globals, campaigns, discovered)
 
+	for (const message of describeSkipped(skipped)) {
+		log.debug(message)
+	}
+
+	return { now, skipped, details, tasks: tasks.map(listed => shown(listed, discovered, now)) }
+}
+
+// writes the badge page next to the config and opens it unless asked not to
+export async function badgePage(config: Config, path: string, signal: AbortSignal, log: Logger, open = true) {
+	const data = await loadBadges(config, signal, log, true)
+
+	try {
+		await writeFile(path, renderPage({ ...data, login: config.login }), 'utf8')
+	} catch (error) {
+		if (!(error instanceof Error)) throw error
+
+		throw new Error('Badge page | Could not save (' + error.code + ')')
+	}
+
+	log.success(t.page.saved(path))
+	if (open) openInBrowser(path, log)
+}
+
+export async function listBadges(config: Config, signal: AbortSignal, log: Logger) {
+	const { now, tasks, skipped } = await loadBadges(config, signal, log)
+
 	console.table(
-		tasks
-			.map(listed => shown(listed, discovered, now))
-			.map(task => ({
-				[t.columns.title]: task.title,
-				[t.columns.viewing]: task.minutes + ' ' + t.min + (task.days ? t.perDay(task.days) : ''),
-				[t.columns.progress]: progress(task),
-				[t.columns.nextWindow]: nextWindow(task, now),
-				[t.columns.categories]:
-					(task.categoryNames[0] || t.anyCategory) + (task.categoryNames.length > 1 ? ' + ' + (task.categoryNames.length - 1) : ''),
-				[t.columns.channels]: task.channels.map(channel => channel.login).join(', ') || t.anyChannel
-			}))
+		tasks.map(task => ({
+			[t.columns.title]: task.title,
+			[t.columns.viewing]: task.minutes + ' ' + t.min + (task.days ? t.perDay(task.days) : ''),
+			[t.columns.progress]: progress(task),
+			[t.columns.nextWindow]: nextWindow(task, now),
+			[t.columns.categories]:
+				(task.categoryNames[0] || t.anyCategory) + (task.categoryNames.length > 1 ? ' + ' + (task.categoryNames.length - 1) : ''),
+			[t.columns.channels]: task.channels.map(channel => channel.login).join(', ') || t.anyChannel
+		}))
 	)
 
 	log.info(t.badgesFound(tasks.length))
 	log.debug(`[CATALOG] Refreshed | Available: ${tasks.length} | Skipped: ${skipped.length}`)
-
-	for (const message of describeSkipped(skipped)) {
-		log.debug(message)
-	}
 }
 
 // collects until the signal aborts, then saves the state and returns

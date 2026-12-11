@@ -1,4 +1,4 @@
-import type { Campaign, Config, DropProgress, DropReference, GlobalBadge, RewardGroup, SelectedStream, Stream, Task } from './types.ts'
+import type { BadgeDetails, Campaign, Config, DropProgress, DropReference, GlobalBadge, RewardGroup, SelectedStream, Stream, Task } from './types.ts'
 
 interface GqlData {
 	ViewerRewardDropInventory: { currentUser?: { id?: string; inventory?: { viewerRewardDropCampaignsInProgress?: Campaign[] | null } } | null }
@@ -6,6 +6,9 @@ interface GqlData {
 	ProgressionTrackSelections: { trackSelections?: { track: string; lane: string | null }[] | null }
 	SetProgressionTrackSelection: { setTrackSelection?: { error?: string | null } | null }
 	GlobalBadges: { badges?: GlobalBadge[] }
+	BadgeDetails: {
+		badges?: { setID?: string; version?: string | number; description?: string | null; imageURL?: string | null; clickURL?: string | null }[]
+	}
 	ViewerCard: { channelViewer?: { earnedBadges?: { setID: string; version: string | number }[] } | null }
 	Inventory: { currentUser?: { inventory?: { dropCampaignsInProgress?: Campaign[] | null } } | null }
 	DropsHighlightService_AvailableDrops: { channel?: { viewerDropCampaigns?: Campaign[] | null } | null }
@@ -149,7 +152,7 @@ export class Twitch {
 		const body: GqlBody = { operationName, variables }
 		const headers: Record<string, string> = { 'Client-Id': this.config.client_id, 'User-Agent': USER_AGENT, 'Content-Type': 'application/json' }
 
-		if (!['GlobalBadges', 'ViewerCard', 'DropsHighlightService_AvailableDrops'].includes(operationName)) {
+		if (!['GlobalBadges', 'BadgeDetails', 'ViewerCard', 'DropsHighlightService_AvailableDrops'].includes(operationName)) {
 			headers.Authorization = 'OAuth ' + this.config.token
 		}
 
@@ -206,6 +209,30 @@ export class Twitch {
 		if (badges.some(badge => !badge.setID || badge.version == null || !badge.title)) throw new Error('GQL GlobalBadges | Invalid badge metadata')
 
 		return new Map(badges.map(badge => [badge.setID + ':' + badge.version, badge]))
+	}
+
+	// a separate query, so a schema change here only costs the badge page its pictures
+	async badgeDetails() {
+		const data = await this.gql(
+			'BadgeDetails',
+			{},
+			'query BadgeDetails { badges { setID version description imageURL(size: QUADRUPLE) clickURL } }'
+		)
+		const details = new Map<string, BadgeDetails>()
+		// only Twitch's own hosts and https links reach the page
+		const safe = (value: unknown, prefix: string) => (typeof value === 'string' && value.startsWith(prefix) ? value : '')
+
+		for (const badge of data.badges ?? []) {
+			if (!badge?.setID || badge.version == null) continue
+
+			details.set(badge.setID + ':' + badge.version, {
+				description: typeof badge.description === 'string' ? badge.description : '',
+				image: safe(badge.imageURL, 'https://static-cdn.jtvnw.net/'),
+				link: safe(badge.clickURL, 'https://')
+			})
+		}
+
+		return details
 	}
 
 	async badges() {

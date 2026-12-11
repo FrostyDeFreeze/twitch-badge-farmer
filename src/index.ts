@@ -3,7 +3,7 @@ import { language, readConfig, validateConfig } from './config.ts'
 import { generateToken } from './gen-token.ts'
 import { createLogger } from './logger.ts'
 import { menu } from './menu.ts'
-import { cancellable, collect, listBadges } from './run.ts'
+import { badgePage, cancellable, collect, listBadges } from './run.ts'
 import { setLanguage, t, translateError, type Language } from './messages.ts'
 import { checkUpdate, currentVersion, installUpdate, removeOldExecutable } from './update.ts'
 
@@ -12,6 +12,7 @@ let log = createLogger()
 function argumentsFor(args: string[]) {
 	let mode = ''
 	let debug = false
+	let html = false
 	let lang: Language | undefined
 	let configPath = ''
 
@@ -27,6 +28,8 @@ function argumentsFor(args: string[]) {
 			index++
 		} else if (argument === '--debug') {
 			debug = true
+		} else if (argument === '--html') {
+			html = true
 		} else if (['--help', '--list', '--gen-token', '--start', '--update'].includes(argument) && !mode) {
 			mode = argument.slice(2)
 		} else {
@@ -36,15 +39,16 @@ function argumentsFor(args: string[]) {
 
 	// a double-click opens a console window, so the menu shows; supervisors and services without one start collecting
 	if (!mode) mode = process.stdin.isTTY && process.stdout.isTTY ? 'menu' : 'start'
+	if (html && mode !== 'list') throw new Error('Unknown argument or conflicting modes | Use --help')
 	// macOS starts a program double-clicked in Finder in the home folder, so the menu keeps its config next to the executable
 	if (!configPath)
 		configPath = mode === 'menu' && Bun.isStandaloneExecutable ? join(dirname(process.execPath), 'config.json') : resolve('config.json')
 
-	return { mode, configPath, debug, lang }
+	return { mode, configPath, debug, lang, html }
 }
 
 async function main() {
-	const { mode, configPath, debug, lang } = argumentsFor(process.argv.slice(2))
+	const { mode, configPath, debug, lang, html } = argumentsFor(process.argv.slice(2))
 
 	log = createLogger({ debug })
 	if (lang) setLanguage(lang)
@@ -68,6 +72,7 @@ async function main() {
 				...section(t.help.options, [
 					['--config ' + t.help.file, t.help.config],
 					['--debug', t.help.debug],
+					['--html', t.help.html],
 					['--lang <en|ru>', t.help.lang],
 					['--help', t.help.help]
 				])
@@ -98,6 +103,8 @@ async function main() {
 	log = createLogger({ debug, token: config.token })
 	setLanguage(lang ?? config.lang ?? 'en')
 
+	if (mode === 'list' && html)
+		return cancellable('Cancelled', signal => badgePage(config, join(dirname(configPath), 'badges.html'), signal, log, false))
 	if (mode === 'list') return cancellable('Cancelled', signal => listBadges(config, signal, log))
 
 	// servers are not changed without asking: a new release is only announced

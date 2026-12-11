@@ -45,6 +45,13 @@ export interface GlobalBadge {
 	user: unknown
 }
 
+// what the badge page shows for a global badge; any field may be missing
+export interface BadgeDetails {
+	description: string
+	image: string
+	link: string
+}
+
 export interface DropSelf {
 	currentMinutesWatched: number
 	isClaimed?: boolean

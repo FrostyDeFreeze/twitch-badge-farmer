@@ -23,7 +23,7 @@ import { spawn } from 'node:child_process'
 import { setTimeout as pause } from 'node:timers/promises'
 import { readConfig, saveConfig, validateConfig } from './config.ts'
 import { fetchJson, fetchResponse } from './fetch.ts'
-import { createLogger } from './logger.ts'
+import { createLogger, type Logger } from './logger.ts'
 import { t, type Language } from './messages.ts'
 
 // Twitch answers 400 for a token it no longer knows, which counts as revoked
@@ -34,6 +34,16 @@ export async function revokeToken(clientId: string, token: string) {
 		allowedStatuses: [400],
 		body: new URLSearchParams({ client_id: clientId, token })
 	})
+}
+
+// a link or a local file in the default browser
+export function openInBrowser(target: string, log: Logger) {
+	const command = process.platform === 'win32' ? 'rundll32.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open'
+	const args = process.platform === 'win32' ? ['url.dll,FileProtocolHandler', target] : [target]
+	const browser = spawn(command, args, { stdio: 'ignore', windowsHide: true })
+
+	browser.on('error', () => log.warn(t.browserFailed))
+	browser.unref()
 }
 
 export async function generateToken(configPath: string, signal?: AbortSignal, log = createLogger(), lang?: Language) {
@@ -71,12 +81,7 @@ export async function generateToken(configPath: string, signal?: AbortSignal, lo
 	log.debug('[AUTH] Device code received | Scopes: none')
 	log.log({ tag: 'WAIT', message: t.waitingAuth })
 
-	const command = process.platform === 'win32' ? 'rundll32.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open'
-	const args = process.platform === 'win32' ? ['url.dll,FileProtocolHandler', activation.href] : [activation.href]
-	const browser = spawn(command, args, { stdio: 'ignore', windowsHide: true })
-
-	browser.on('error', () => log.warn(t.browserFailed))
-	browser.unref()
+	openInBrowser(activation.href, log)
 
 	let token: string | undefined
 
