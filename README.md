@@ -4,7 +4,7 @@ Collects global Twitch badges that are awarded for watching streams.
 
 [Русская версия](README.ru.md)
 
-Updates and release news: [t.me/badge_farmer](https://t.me/badge_farmer)
+[Updates and release news](https://t.me/badge_farmer)
 
 The program uses Twitch's internal API and the TV app client. Twitch does not officially support this, so use it at your own risk.
 

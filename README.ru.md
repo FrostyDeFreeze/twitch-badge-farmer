@@ -4,7 +4,7 @@
 
 [English version](README.md)
 
-Новости и обновления: [t.me/badge_farmer](https://t.me/badge_farmer)
+[Новости и обновления](https://t.me/badge_farmer)
 
 Программа работает через внутренний API Twitch и клиент TV-приложения. Twitch не поддерживает такой способ официально, поэтому используй её на свой риск.
 
