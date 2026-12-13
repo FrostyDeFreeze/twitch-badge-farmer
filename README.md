@@ -120,7 +120,7 @@ Double-click the program and choose a menu item by its number:
 - `4` signs out: the token is revoked at Twitch and removed from `config.json`
 - `5` switches the language and saves it
 - `6` checks for a new version and installs it after you confirm
-- `7` saves `badges.html` next to the program and opens it: each badge with its picture, Twitch's description, progress, next window, event end, categories and channel links, then the badges that start later, the ones that are not collected (grouped by reason) and the ones you already have
+- `7` saves `badges.html` next to the program and opens it. Each available badge has its picture, Twitch's description, progress, next window, event end, categories and channel links. Below are the badges that start later, the ones that are not collected (grouped by reason) and the ones you already have
 - `0` closes the program
 
 To switch accounts, sign out with `4`, then sign in with `3`.
@@ -187,7 +187,7 @@ Run only one instance per Twitch account and avoid watching other streams on tha
 ## How it works
 
 1. Checks [StreamDatabase](https://streamdatabase.com) for badges currently awarded for watching and skips badges you already own.
-2. Picks a badge, giving priority to rewards you have already started. A badge that would expire while waiting goes first, even over the one being watched, as long as that one can still be finished afterwards.
+2. Picks a badge, giving priority to rewards you have already started. A badge that would expire while waiting goes first, even over the one being watched, if there is enough time to finish both.
 3. Finds an eligible stream and watches it. If the stream drops or progress stops, it switches to another channel.
 4. Tracks progress through Twitch and checks whether the badge has been added to your account.
 
@@ -199,7 +199,7 @@ A Twitch channel shows only one of its Drop campaigns, so a free badge may not a
 
 Some badges require watching for a set time every day over several days. The program reads completed days and the next window from Twitch, stops watching once the daily requirement is met, and moves on to other available badges.
 
-A day is a rolling 24-hour window, not a calendar date. If you skip a day, completed days are kept, while the minutes of an unfinished day reset when its window closes.
+A day is the 24 hours from the first counted minute, not a calendar date. If you skip a day, completed days are kept, while the minutes of an unfinished day reset when its window closes.
 
 For Pokémon evolutions, the program picks the right evolution path itself and does not change the badges shown in your chat. Each stage requires the badge from the previous stage. If the first stage is awarded for a subscription or a gifted subscription, the program continues the chain only after Twitch has counted that subscription. The program never buys anything.
 
@@ -214,7 +214,7 @@ Keep the program running so it comes back for later windows, or restart it to co
 
 ## Troubleshooting
 
-The program writes a detailed log to `config.json.log` next to `config.json`, even without `--debug`. Attach it when you report a problem: it does not contain your token, but it does include your login and folder paths. At 5 MB a new file is started and the previous one is kept as `config.json.log.old`.
+The program writes a detailed log to `config.json.log` next to `config.json`, even without `--debug`. Attach it when you report a problem. At 5 MB a new file is started and the previous one is kept as `config.json.log.old`.
 
 **`Found 0 available badges`, or a badge is missing from the list.** Choose `7` in the menu and open **Not collected** at the bottom of the page: badges are grouped by the reason they are skipped, such as a paid badge, a random reward or an event that has not started. For the technical reason, run `.\badge-farmer.exe --list --debug` in a terminal.
 
