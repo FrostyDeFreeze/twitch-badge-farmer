@@ -220,4 +220,6 @@ Keep the program running so it comes back for later windows, or restart it to co
 
 **`Authorization rejected | Run with --gen-token`.** The token is no longer valid. Choose `3` in the menu or run `--gen-token`, and sign in with the same account.
 
+**`Viewing done, but Twitch has not granted the badge`.** Twitch counted all the minutes but did not give the badge. The program does not watch for it again, only checks whether it has arrived. If it does not appear, contact [Twitch support](https://help.twitch.tv).
+
 **Progress does not increase.** Make sure only one instance is running and nobody is watching other streams on this account. If progress stalls for 5 minutes, the program switches to another channel on its own.

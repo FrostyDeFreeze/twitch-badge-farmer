@@ -63,6 +63,13 @@ export function nextWindowAt(task: Task, now: number, attempt?: Attempt) {
 	return null
 }
 
+// Twitch has counted all the viewing, only the badge is missing
+function watched(task: Task) {
+	if (!task.days) return (task.serverMinutes ?? 0) >= task.minutes
+
+	return !!task.daily && (task.daily.completedDays >= task.daily.requiredDays || ['CLAIMED', 'FULFILLED'].includes(task.daily.status))
+}
+
 function dailyWait(task: Task, now: number, attempt?: Attempt) {
 	const at = nextWindowAt(task, now, attempt)
 
@@ -307,7 +314,10 @@ export class Collector {
 			const message = [task.title, reasons[status] || status, next].filter(Boolean).join(' | ')
 
 			if (status === 'waiting-day') this.noteWindow(task, now + deferMs)
-			else if (['error', 'unconfirmed', 'not-counted'].includes(status)) this.log.warn(message)
+			// a fully watched badge is reported by noteWatched, as it is not viewed again
+			else if (['error', 'unconfirmed', 'not-counted'].includes(status)) {
+				if (status !== 'unconfirmed' || !watched(task)) this.log.warn(message)
+			}
 			// waiting is reported once when the queue becomes idle
 			else if (status !== 'waiting') this.log.log({ tag: 'WAIT', message })
 			this.log.debug(`[VIEWING] ${task.key} | Stopped: ${status}`)
@@ -435,6 +445,19 @@ export class Collector {
 		this.log.log({ tag: 'WAIT', message })
 	}
 
+	// viewing again cannot help a badge Twitch has not granted, so only its ownership is checked
+	noteWatched(task: Task, now: number) {
+		const attempt = (this.state.attempts[task.key] ??= { attemptedMs: 0, deferUntil: 0, status: 'unconfirmed' })
+		const message = task.title + ' | ' + t.notGranted
+
+		attempt.completedAt ??= now
+
+		if (now - attempt.completedAt < CONFIRMATION_GRACE || this.windowNotices.has(message)) return
+
+		this.windowNotices.add(message)
+		this.log.warn(message)
+	}
+
 	// the badge that cannot wait for the active one, once a stream for it is live
 	async overtaking(available: Task[], now: number) {
 		if (now < this.nextOvertake) return undefined
@@ -480,7 +503,11 @@ export class Collector {
 
 		// Twitch remains the source of truth, so attempts of earned, expired or vanished badges are dropped
 		for (const key of Object.keys(this.state.attempts)) {
-			if (key !== this.active?.task.key && !tasks.some(task => task.key === key)) delete this.state.attempts[key]
+			if (key === this.active?.task.key || tasks.some(task => task.key === key)) continue
+
+			delete this.state.attempts[key]
+			// a paused or fully watched badge may arrive while another one is viewed
+			if (this.owned.has(key)) this.log.success((this.globals.get(key)?.title ?? key) + ' | ' + t.badgeEarned)
 		}
 
 		if (this.active) {
@@ -535,7 +562,7 @@ export class Collector {
 			const attempt = this.state.attempts[task.key]
 			const deferred = attempt?.status === 'waiting-day' || attempt?.status === 'waiting-progress' ? 0 : attempt?.deferUntil || 0
 
-			return deferred <= now && dailyWait(task, now, attempt) === 0 && feasible(task, now, attempt)
+			return !watched(task) && deferred <= now && dailyWait(task, now, attempt) === 0 && feasible(task, now, attempt)
 		})
 		const overtaking = this.active ? await this.overtaking(available, now) : undefined
 
@@ -548,7 +575,8 @@ export class Collector {
 			for (const task of tasks) {
 				const at = nextWindowAt(task, now, this.state.attempts[task.key])
 
-				if (at !== null) this.noteWindow(task, at)
+				if (watched(task)) this.noteWatched(task, now)
+				else if (at !== null) this.noteWindow(task, at)
 			}
 
 			const first = available[0]
@@ -558,17 +586,21 @@ export class Collector {
 			const task = overtaking ?? available.find(task => overtakes(task, preferred!, now, this.state.attempts)) ?? preferred
 
 			if (!task) {
-				const windows = tasks.flatMap(task => nextWindowAt(task, now, this.state.attempts[task.key]) ?? [])
+				const pending = tasks.filter(task => !watched(task))
+				const windows = pending.flatMap(task => nextWindowAt(task, now, this.state.attempts[task.key]) ?? [])
 				const next = windows.length ? Math.min(...windows) : null
 				// wake when the window opens, not up to an idle interval later
 				const delay = next === null ? IDLE_INTERVAL : Math.min(IDLE_INTERVAL, next - now)
 
-				if (next !== null && windows.length === tasks.length) return this.idle(t.nextWindow + clock(next), delay)
+				if (next !== null && windows.length === pending.length) return this.idle(t.nextWindow + clock(next), delay)
 
 				// badges waiting for a live stream are checked every interval, a daily window does not hold them
 				return this.idle(
-					(tasks.some(task => feasible(task, now, this.state.attempts[task.key])) ? t.noStreams : tasks.length ? t.noTime : t.noBadges) +
-						` | ${t.checkingEvery}${duration(IDLE_INTERVAL)}`,
+					(pending.some(task => feasible(task, now, this.state.attempts[task.key]))
+						? t.noStreams
+						: pending.length
+							? t.noTime
+							: t.noBadges) + ` | ${t.checkingEvery}${duration(IDLE_INTERVAL)}`,
 					delay
 				)
 			}
@@ -768,6 +800,18 @@ export class Collector {
 					message = `${active.task.title} | ${t.progress}${progress.currentMinutesWatched}/${progress.requiredMinutesWatched} ${t.min}`
 
 					if (progress.isClaimed) active.stalledMs = 0
+
+					if (progress.currentMinutesWatched >= progress.requiredMinutesWatched) {
+						attempt.completedAt ??= now
+
+						if (now - attempt.completedAt >= CONFIRMATION_GRACE) {
+							await this.finish('unconfirmed', now, RETRY_INTERVAL)
+
+							return 0
+						}
+
+						this.nextInventory = Math.min(this.nextInventory, now + 60_000)
+					}
 				} else {
 					active.progressMinutes = null
 					active.stalledMs = 0
