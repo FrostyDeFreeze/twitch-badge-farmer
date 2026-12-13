@@ -87,13 +87,13 @@ async function loadBadges(config: Config, signal: AbortSignal, log: Logger, with
 	])
 
 	const now = Date.now()
-	const { tasks, skipped } = buildTasks(catalog, owned, now, globals, campaigns, discovered)
+	const { tasks, upcoming, skipped } = buildTasks(catalog, owned, now, globals, campaigns, discovered)
 
 	for (const message of describeSkipped(skipped)) {
 		log.debug(message)
 	}
 
-	return { now, skipped, details, tasks: tasks.map(listed => shown(listed, discovered, now)) }
+	return { now, upcoming, skipped, details, tasks: tasks.map(listed => shown(listed, discovered, now)) }
 }
 
 // writes the badge page next to the config and opens it unless asked not to
@@ -112,22 +112,43 @@ export async function badgePage(config: Config, path: string, signal: AbortSigna
 	if (open) openInBrowser(path, log)
 }
 
+function eligible(task: Task) {
+	return {
+		[t.columns.categories]:
+			(task.categoryNames[0] || t.anyCategory) + (task.categoryNames.length > 1 ? ' + ' + (task.categoryNames.length - 1) : ''),
+		[t.columns.channels]: task.channels.map(channel => channel.login).join(', ') || t.anyChannel
+	}
+}
+
 export async function listBadges(config: Config, signal: AbortSignal, log: Logger) {
-	const { now, tasks, skipped } = await loadBadges(config, signal, log)
+	const viewing = (task: Task) => task.minutes + ' ' + t.min + (task.days ? t.perDay(task.days) : '')
+	const { now, tasks, upcoming, skipped } = await loadBadges(config, signal, log)
 
 	console.table(
 		tasks.map(task => ({
 			[t.columns.title]: task.title,
-			[t.columns.viewing]: task.minutes + ' ' + t.min + (task.days ? t.perDay(task.days) : ''),
+			[t.columns.viewing]: viewing(task),
 			[t.columns.progress]: progress(task),
 			[t.columns.nextWindow]: nextWindow(task, now),
-			[t.columns.categories]:
-				(task.categoryNames[0] || t.anyCategory) + (task.categoryNames.length > 1 ? ' + ' + (task.categoryNames.length - 1) : ''),
-			[t.columns.channels]: task.channels.map(channel => channel.login).join(', ') || t.anyChannel
+			...eligible(task)
 		}))
 	)
 
 	log.info(t.badgesFound(tasks.length))
+
+	if (upcoming.length) {
+		console.table(
+			upcoming.map(task => ({
+				[t.columns.title]: task.title,
+				[t.columns.viewing]: viewing(task),
+				[t.columns.starts]: new Date(task.startAt).toISOString(),
+				[t.columns.ends]: new Date(task.endAt).toISOString(),
+				...eligible(task)
+			}))
+		)
+		log.info(t.upcoming(upcoming.length))
+	}
+
 	log.debug(`[CATALOG] Refreshed | Available: ${tasks.length} | Skipped: ${skipped.length}`)
 }
 

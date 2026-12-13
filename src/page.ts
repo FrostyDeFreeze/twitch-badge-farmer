@@ -7,6 +7,7 @@ export interface PageData {
 	login: string
 	now: number
 	tasks: Task[]
+	upcoming: Task[]
 	skipped: { key: string; title: string; reason: string }[]
 	details: Map<string, BadgeDetails>
 }
@@ -32,6 +33,7 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .bar span { display: block; height: 100%; background: var(--accent); }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
+details > .badge:first-of-type { border-top: 0; }
 details { border-top: 1px solid var(--line); padding: 20px 0; }
 summary { cursor: pointer; font-size: 17px; font-weight: 600; }
 h3 { font-size: 15px; font-weight: 600; color: var(--muted); margin: 24px 0 0; }
@@ -87,6 +89,7 @@ function row(term: string, value: string) {
 function badge(task: Task, details: BadgeDetails | undefined, now: number) {
 	const { share, text } = progress(task)
 	const next = nextWindowAt(task, now)
+	const started = task.startAt <= now
 	const bar =
 		share === null
 			? ''
@@ -98,8 +101,9 @@ function badge(task: Task, details: BadgeDetails | undefined, now: number) {
 ${details?.description ? `<p class="description">${escape(details.description)}</p>` : ''}
 <dl>
 ${row(t.page.condition, escape(task.minutes + ' ' + t.min + (task.days ? t.perDay(task.days) : '')))}
-${row(t.page.progress, bar + escape(text))}
+${row(t.page.progress, started ? bar + escape(text) : '')}
 ${row(t.page.nextWindow, next === null ? '' : escape(when(next)))}
+${row(t.page.starts, started ? '' : escape(when(task.startAt)))}
 ${row(t.page.ends, escape(when(task.endAt)))}
 ${row(t.page.categories, categories(task.categoryNames))}
 ${row(t.page.channels, channels.join(', ') || escape(t.anyChannel))}
@@ -113,10 +117,11 @@ function reason(text: string) {
 	return t.page.reasons[text] ?? t.page.incomplete
 }
 
-export function renderPage({ login, now, tasks, skipped, details }: PageData) {
+export function renderPage({ login, now, tasks, upcoming, skipped, details }: PageData) {
 	const badges = new Map<string, { title: string; reasons: Set<string> }>()
 
 	for (const { key, title, reason: why } of skipped) {
+		if (upcoming.some(task => task.key === key)) continue
 		if (!badges.has(key)) badges.set(key, { title, reasons: new Set() })
 
 		badges.get(key)!.reasons.add(why)
@@ -154,6 +159,7 @@ export function renderPage({ login, now, tasks, skipped, details }: PageData) {
 <h1>${escape(t.page.title)}</h1>
 <p class="meta">${escape(t.page.meta(login, tasks.length, when(now)))}</p>
 ${tasks.length ? tasks.map(task => badge(task, details.get(task.key), now)).join('\n') : `<p>${escape(t.page.empty)}</p>`}
+${upcoming.length ? `<details open><summary>${escape(t.page.upcoming)} (${upcoming.length})</summary>${upcoming.map(task => badge(task, details.get(task.key), now)).join('\n')}</details>` : ''}
 ${count ? `<details><summary>${escape(t.page.unavailable)} (${count})</summary>${unavailable.map(([text, items]) => `<h3>${escape(text)}</h3><ul>${items.join('')}</ul>`).join('')}</details>` : ''}
 ${owned.length ? `<details><summary>${escape(t.page.owned)} (${owned.length})</summary><ul>${owned.join('')}</ul></details>` : ''}
 <footer>Badge Farmer v${version} · ${escape(t.page.source)}</footer>

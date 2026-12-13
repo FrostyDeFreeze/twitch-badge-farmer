@@ -115,12 +115,12 @@ To use the CLI options below, add them to the start command, for example `bun ru
 Double-click the program and choose a menu item by its number:
 
 - `1` collects badges until you press **Ctrl+C**, then returns to the menu; keep the window open while collecting
-- `2` lists available badges and the progress Twitch reports for each, without watching
+- `2` lists available badges and the progress Twitch reports for each, without watching, then the badges that start later
 - `3` signs in; when you are already signed in, it asks first and revokes the old token
 - `4` signs out: the token is revoked at Twitch and removed from `config.json`
 - `5` switches the language and saves it
 - `6` checks for a new version and installs it after you confirm
-- `7` saves `badges.html` next to the program and opens it: each badge with its picture, Twitch's description, progress, next window, event end, categories and channel links, plus the badges that are not collected (grouped by reason) and the ones you already have
+- `7` saves `badges.html` next to the program and opens it: each badge with its picture, Twitch's description, progress, next window, event end, categories and channel links, then the badges that start later, the ones that are not collected (grouped by reason) and the ones you already have
 - `0` closes the program
 
 To switch accounts, sign out with `4`, then sign in with `3`.

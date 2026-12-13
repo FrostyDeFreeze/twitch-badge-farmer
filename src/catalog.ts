@@ -89,7 +89,14 @@ function normalizeName(name: string) {
 		.trim()
 }
 
-function watchRequirement(objectives: Objective[][] | null | undefined, owned: Set<string>, progress: DropProgress | undefined, now: number) {
+// an upcoming badge has no progress on Twitch yet, so its stages are taken as the catalog lists them
+function watchRequirement(
+	objectives: Objective[][] | null | undefined,
+	owned: Set<string>,
+	progress: DropProgress | undefined,
+	now: number,
+	upcoming = false
+) {
 	if (!Array.isArray(objectives) || !objectives.length) throw new Error('Missing structured objectives')
 
 	const watches: { minutes: number; days: number; daily: boolean }[] = []
@@ -139,14 +146,14 @@ function watchRequirement(objectives: Objective[][] | null | undefined, owned: S
 		watches.push({ minutes: watch.minutes, days: watch.days ?? 1, daily: watch.days != null })
 	}
 
-	if (!watches.length || (watches.length > 1 && !progress?.daily)) throw new Error('Ambiguous viewing objectives')
+	if (!watches.length || (watches.length > 1 && !progress?.daily && !upcoming)) throw new Error('Ambiguous viewing objectives')
 
 	const minutes = watches[0]!.minutes
 	const days = watches.reduce((sum, watch) => sum + watch.days, 0)
 
 	if (
 		watches.some(watch => watch.minutes !== minutes) ||
-		(watches.length > 1 && (progress!.requiredMinutesWatched !== minutes || progress!.daily!.requiredDays !== days))
+		(watches.length > 1 && !upcoming && (progress!.requiredMinutesWatched !== minutes || progress!.daily!.requiredDays !== days))
 	)
 		throw new Error('Unsupported staged viewing objectives')
 
@@ -253,6 +260,7 @@ export function buildTasks(
 		throw new Error('StreamDatabase | Unsupported response format')
 
 	const tasks = new Map<string, Task>()
+	const upcoming = new Map<string, Task>()
 	const skipped: SkippedBadge[] = []
 	const nameKeys = new Map<string, Set<string>>()
 
@@ -302,7 +310,29 @@ export function buildTasks(
 						throw new Error('Random reward')
 					}
 
-					if (now < startAt) throw new Error('Event has not started')
+					if (now < startAt) {
+						const paid = availability.cost === 'paid'
+
+						try {
+							const { minutes, days, daily, prerequisite } = watchRequirement(availability.objectives, owned, undefined, now, true)
+
+							if ((!paid || (daily && prerequisite)) && startAt < (upcoming.get(key)?.startAt ?? Infinity))
+								upcoming.set(key, {
+									key,
+									title,
+									rewardNames: names,
+									minutes,
+									...(daily ? { days } : {}),
+									startAt,
+									endAt,
+									...restrictions(availability)
+								})
+						} catch {
+							// a badge that needs more than watching stays only among the skipped ones
+						}
+
+						throw new Error('Event has not started')
+					}
 
 					if (twitch) {
 						if (availability.cost !== 'free') throw new Error('Paid or unknown cost')
@@ -445,6 +475,7 @@ export function buildTasks(
 				a.endAt - b.endAt ||
 				a.key.localeCompare(b.key)
 		),
+		upcoming: [...upcoming.values()].filter(task => !tasks.has(task.key)).sort((a, b) => a.startAt - b.startAt || a.key.localeCompare(b.key)),
 		skipped: skipped.filter(record => !tasks.has(record.key))
 	}
 }
