@@ -1,3 +1,4 @@
+import { appendFileSync, renameSync, statSync } from 'node:fs'
 import { createConsola } from 'consola/core'
 import { stripVTControlCharacters } from 'node:util'
 import { t } from './messages.ts'
@@ -22,9 +23,31 @@ export function clock(time: number) {
 	return pad(date.getHours()) + ':' + pad(date.getMinutes())
 }
 
-export function createLogger({ debug = false, token = '' }: { debug?: boolean; token?: string } = {}) {
+const LOG_LIMIT = 5_000_000
+
+// keeps the current file and one older one; a failed write is reported once and never stops the program
+function logFile(path: string) {
+	let failed = false
+
+	return (line: string) => {
+		try {
+			if ((statSync(path, { throwIfNoEntry: false })?.size ?? 0) >= LOG_LIMIT) renameSync(path, path + '.old')
+
+			appendFileSync(path, line, { mode: 0o600 })
+		} catch {
+			if (!failed) process.stderr.write(t.logFailed + ' | ' + path + '\n')
+
+			failed = true
+		}
+	}
+}
+
+// the file receives debug lines in every mode, so a problem can be explained after it happened
+export function createLogger({ debug = false, token = '', file = '' }: { debug?: boolean; token?: string; file?: string } = {}) {
+	const write = file ? logFile(file) : undefined
+
 	return createConsola({
-		level: debug ? 4 : 3,
+		level: debug || file ? 4 : 3,
 		// collector messages are already deduplicated, write immediately before exit
 		throttle: 0,
 		reporters: [
@@ -38,6 +61,24 @@ export function createLogger({ debug = false, token = '' }: { debug?: boolean; t
 						.replace(/\.+$/, '')
 					const time = clock(date.getTime()) + ':' + pad(date.getSeconds())
 					const label = (tag || (type === 'success' ? 'DONE' : type.toUpperCase())).padEnd(5)
+
+					write?.(
+						date.getFullYear() +
+							'-' +
+							pad(date.getMonth() + 1) +
+							'-' +
+							pad(date.getDate()) +
+							' ' +
+							time +
+							' ' +
+							label +
+							' ' +
+							message +
+							'\n'
+					)
+
+					if (level > 3 && !debug) return
+
 					const color = level < 1 ? 31 : type === 'warn' ? 33 : type === 'success' ? 32 : type === 'debug' || tag === 'WAIT' ? 90 : 36
 					const marker = stream.isTTY && !('NO_COLOR' in process.env) ? '\x1b[' + color + 'm' + label + '\x1b[0m' : label
 

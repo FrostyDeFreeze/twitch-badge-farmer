@@ -214,6 +214,8 @@ Keep the program running so it comes back for later windows, or restart it to co
 
 ## Troubleshooting
 
+The program writes a detailed log to `config.json.log` next to `config.json`, even without `--debug`. Attach it when you report a problem: it does not contain your token, but it does include your login and folder paths. At 5 MB a new file is started and the previous one is kept as `config.json.log.old`.
+
 **`Found 0 available badges`, or a badge is missing from the list.** Choose `7` in the menu and open **Not collected** at the bottom of the page: badges are grouped by the reason they are skipped, such as a paid badge, a random reward or an event that has not started. For the technical reason, run `.\badge-farmer.exe --list --debug` in a terminal.
 
 **`Persisted query unavailable | Update the program`.** Twitch has changed its internal requests. Choose `6` in the menu or download the latest version of the program.

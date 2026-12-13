@@ -88,7 +88,7 @@ export async function menu({ configPath, debug, lang, input = process.stdin, out
 		} catch (error) {
 			if (!(error instanceof Error)) throw error
 
-			createLogger({ debug }).debug('[UPDATE] Check failed | ' + error.message)
+			createLogger({ debug, file: configPath + '.log' }).debug('[UPDATE] Check failed | ' + error.message)
 		}
 	}
 
@@ -98,7 +98,7 @@ export async function menu({ configPath, debug, lang, input = process.stdin, out
 
 		setLanguage(language)
 
-		const log = createLogger({ debug, token: config?.token ?? '' })
+		const log = createLogger({ debug, token: config?.token ?? '', file: configPath + '.log' })
 		// anything but y or д declines, so a stray key never signs anyone out
 		const confirm = async (query: string) => {
 			if (/^[yд]/i.test((await ask(query, input, output)) ?? '')) return true

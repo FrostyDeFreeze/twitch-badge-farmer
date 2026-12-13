@@ -50,7 +50,7 @@ function argumentsFor(args: string[]) {
 async function main() {
 	const { mode, configPath, debug, lang, html } = argumentsFor(process.argv.slice(2))
 
-	log = createLogger({ debug })
+	log = createLogger({ debug, file: mode === 'help' ? '' : configPath + '.log' })
 	if (lang) setLanguage(lang)
 	await removeOldExecutable()
 
@@ -82,6 +82,8 @@ async function main() {
 		return
 	}
 
+	log.debug(`[SYSTEM] Badge Farmer v${currentVersion} | ${process.platform}-${process.arch} | Mode: ${mode}`)
+
 	if (mode === 'menu') return menu({ configPath, debug, lang })
 
 	if (mode === 'update') {
@@ -100,7 +102,7 @@ async function main() {
 
 	const config = validateConfig(await readConfig(configPath))
 
-	log = createLogger({ debug, token: config.token })
+	log = createLogger({ debug, token: config.token, file: configPath + '.log' })
 	setLanguage(lang ?? config.lang ?? 'en')
 
 	if (mode === 'list' && html)

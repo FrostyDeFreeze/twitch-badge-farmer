@@ -58,6 +58,8 @@ IF SOMETHING GOES WRONG
 "Update the program" — choose 6 in the menu or download the latest release:
 https://github.com/FrostyDeFreeze/twitch-badge-farmer/releases
 A badge never shows up — choose 7 and open "Not collected" at the bottom of the page:
-it says why each badge is skipped. Technical details: .\badge-farmer.exe --list --debug
+it says why each badge is skipped.
+A detailed log is in config.json.log next to the program. It does not contain your token,
+so you can attach it to a problem report.
 Progress does not grow — run only one copy of the program and do not watch Twitch
 on this account while it collects.
