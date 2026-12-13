@@ -350,10 +350,12 @@ export function buildTasks(
 
 					const reward = rewards.length === 1 ? rewards[0] : undefined
 					const paid = availability.cost === 'paid'
+					// Twitch lists a group in the inventory only after its first minutes, so a staged badge is started from a channel's group
+					const progress = reward?.progress ?? (paid || rewards.length ? undefined : twitchGroup(key, [], discovered, now)?.progress)
 					let requirement
 
 					try {
-						requirement = watchRequirement(availability.objectives, owned, reward?.progress, now)
+						requirement = watchRequirement(availability.objectives, owned, progress, now)
 					} catch (error) {
 						if (paid) throw new Error('Paid or unknown cost')
 
