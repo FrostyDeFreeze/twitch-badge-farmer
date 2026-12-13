@@ -79,6 +79,8 @@ const RETRY_INTERVAL = 900_000
 const CONFIRMATION_GRACE = 300_000
 // Twitch grants the badge as the minutes are reached, so only its counting delay must fit before the event ends
 const FINISH_MARGIN = 120_000
+// spare time for stream changes when one badge has to wait for another
+const QUEUE_MARGIN = 900_000
 const STALL_INTERVAL = 300_000
 // Twitch lists a counted Drop in the inventory within minutes, so a longer trial only wastes viewing
 const TRIAL_INTERVAL = 300_000
@@ -99,10 +101,30 @@ function feasible(task: Task, now: number, attempt?: Attempt) {
 	const start = now + wait
 	const windowEndsAt = task.daily?.windowEndsAt ?? null
 	// every day needs its own 24-hour window, the next one opens when the current one ends
-	const nextWindow = !wait && windowEndsAt !== null && windowEndsAt > now ? windowEndsAt : start + DAY
-	const finish = remaining > 1 ? nextWindow + (remaining - 2) * DAY + left() : start + left(wait ? 0 : task.serverMinutes)
+	const open = !wait && windowEndsAt !== null && windowEndsAt > now
+	const nextWindow = open ? windowEndsAt : start + DAY
+	// today's minutes burn with their window
+	const finish = remaining > 1 ? nextWindow + (remaining - 2) * DAY + left() : start + left(open ? task.serverMinutes : 0)
 
 	return finish + FINISH_MARGIN <= task.endAt
+}
+
+function sameDrop(a: Task | undefined, b: Task | undefined) {
+	return !!a?.drop && JSON.stringify(a.drop) === JSON.stringify(b?.drop)
+}
+
+// a badge goes before the current one only when waiting would lose it and the current one still fits afterwards;
+// the same check never switches back, as the current badge has just been shown to fit
+function overtakes(task: Task, current: Task, now: number, attempts: CollectorState['attempts']) {
+	const after = (first: Task) => now + Math.max(0, first.minutes - (first.serverMinutes ?? 0)) * 60_000 + QUEUE_MARGIN
+
+	return (
+		task.key !== current.key &&
+		// badges of one group share progress
+		!sameDrop(task, current) &&
+		!feasible(task, after(current), attempts[task.key]) &&
+		feasible(current, after(task), attempts[current.key])
+	)
 }
 
 function conditionSignature(task: Task, drop: DropReference | null | undefined = task.drop) {
@@ -137,6 +159,7 @@ export class Collector {
 	inventoryReady = false
 	nextInventory = 0
 	nextCatalog = 0
+	nextOvertake = 0
 	idleMessage = ''
 	skippedMessages = new Set<string>()
 	waitingSelections = new Set<string>()
@@ -412,6 +435,30 @@ export class Collector {
 		this.log.log({ tag: 'WAIT', message })
 	}
 
+	// the badge that cannot wait for the active one, once a stream for it is live
+	async overtaking(available: Task[], now: number) {
+		if (now < this.nextOvertake) return undefined
+
+		for (const task of available.filter(task => overtakes(task, this.active!.task, now, this.state.attempts))) {
+			this.nextOvertake = now + IDLE_INTERVAL
+
+			try {
+				const stream = await this.twitch.selectStream(task, { drop: task.drop, inventory: this.dropCampaigns })
+
+				if (stream && !('opensAt' in stream)) return task
+			} catch (error) {
+				if (!(error instanceof Error) || error.fatal || this.signal?.aborted) throw error
+
+				this.nextOvertake = now + Math.max(IDLE_INTERVAL, error.retryAfterMs || 0)
+				this.log.debug(`[TWITCH] ${task.key} | Stream lookup failed | ${error.message}`)
+
+				return undefined
+			}
+		}
+
+		return undefined
+	}
+
 	async step() {
 		const started = this.now()
 
@@ -484,6 +531,19 @@ export class Collector {
 			this.active.task = task
 		}
 
+		const available = tasks.filter(task => {
+			const attempt = this.state.attempts[task.key]
+			const deferred = attempt?.status === 'waiting-day' || attempt?.status === 'waiting-progress' ? 0 : attempt?.deferUntil || 0
+
+			return deferred <= now && dailyWait(task, now, attempt) === 0 && feasible(task, now, attempt)
+		})
+		const overtaking = this.active ? await this.overtaking(available, now) : undefined
+
+		if (overtaking) {
+			this.log.info(this.active!.task.title + ' | ' + t.pausedFor(overtaking.title))
+			await this.finish('waiting', now)
+		}
+
 		if (!this.active) {
 			for (const task of tasks) {
 				const at = nextWindowAt(task, now, this.state.attempts[task.key])
@@ -491,18 +551,11 @@ export class Collector {
 				if (at !== null) this.noteWindow(task, at)
 			}
 
-			const available = tasks.filter(task => {
-				const attempt = this.state.attempts[task.key]
-				const deferred = attempt?.status === 'waiting-day' || attempt?.status === 'waiting-progress' ? 0 : attempt?.deferUntil || 0
-
-				return deferred <= now && dailyWait(task, now, attempt) === 0 && feasible(task, now, attempt)
-			})
-
 			const first = available[0]
 			const resumed = available.find(task => task.key === this.state.active)
 			// a badge sharing the first one's group gains nothing from resuming, the first is earned sooner
-			const sameGroup = resumed?.drop && JSON.stringify(resumed.drop) === JSON.stringify(first?.drop)
-			const task = resumed && !sameGroup && (resumed.serverMinutes || !first?.serverMinutes) ? resumed : first
+			const preferred = resumed && !sameDrop(resumed, first) && (resumed.serverMinutes || !first?.serverMinutes) ? resumed : first
+			const task = overtaking ?? available.find(task => overtakes(task, preferred!, now, this.state.attempts)) ?? preferred
 
 			if (!task) {
 				const windows = tasks.flatMap(task => nextWindowAt(task, now, this.state.attempts[task.key]) ?? [])

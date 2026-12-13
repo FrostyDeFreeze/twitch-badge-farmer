@@ -187,7 +187,7 @@ Run only one instance per Twitch account and avoid watching other streams on tha
 ## How it works
 
 1. Checks [StreamDatabase](https://streamdatabase.com) for badges currently awarded for watching and skips badges you already own.
-2. Picks a badge, giving priority to rewards you have already started.
+2. Picks a badge, giving priority to rewards you have already started. A badge that would expire while waiting goes first, even over the one being watched, as long as that one can still be finished afterwards.
 3. Finds an eligible stream and watches it. If the stream drops or progress stops, it switches to another channel.
 4. Tracks progress through Twitch and checks whether the badge has been added to your account.
 
