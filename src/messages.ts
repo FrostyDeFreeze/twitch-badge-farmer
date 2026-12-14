@@ -74,6 +74,7 @@ const en = {
 		help: 'Show this help'
 	},
 	columns: {
+		selection: 'number',
 		title: 'title',
 		viewing: 'viewing',
 		progress: 'progress',
@@ -138,7 +139,9 @@ const en = {
 		announce: (version: string) => `Version ${version} is available | Update with --update`
 	},
 	menu: {
-		start: 'Start collecting badges',
+		start: 'Collect all available badges',
+		collectOne: 'Select and collect one badge',
+		selectBadge: (count: number) => `Type a badge number from 1 to ${count} (or 0 to cancel): `,
 		list: 'Available badges',
 		page: 'Badges in the browser, with pictures',
 		signIn: 'Sign in to Twitch',
@@ -235,6 +238,7 @@ const ru: typeof en = {
 		help: 'Показать эту справку'
 	},
 	columns: {
+		selection: 'номер',
 		title: 'бейдж',
 		viewing: 'просмотр',
 		progress: 'прогресс',
@@ -299,7 +303,9 @@ const ru: typeof en = {
 		announce: version => `Доступна версия ${version} | Обнови через --update`
 	},
 	menu: {
-		start: 'Начать сбор бейджей',
+		start: 'Собирать все доступные бейджи',
+		collectOne: 'Выбрать бейдж для сбора',
+		selectBadge: count => `Введи номер бейджа от 1 до ${count} (или 0 для отмены): `,
 		list: 'Доступные бейджи',
 		page: 'Бейджи в браузере, с картинками',
 		signIn: 'Войти через Twitch',

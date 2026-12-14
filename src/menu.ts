@@ -122,6 +122,7 @@ export async function menu({ configPath, debug, lang, input = process.stdin, out
 				'[5] ' + t.menu.otherLanguage,
 				'[6] ' + (update ? t.update.updateTo(update.version) : t.update.check),
 				'[7] ' + t.menu.page,
+				'[8] ' + t.menu.collectOne,
 				'[0] ' + t.menu.exit,
 				''
 			].join('\n') + '\n'
@@ -146,7 +147,7 @@ export async function menu({ configPath, debug, lang, input = process.stdin, out
 		if (choice === null || choice === '0') return
 
 		try {
-			if (choice === '1' || choice === '2' || choice === '7') {
+			if (choice === '1' || choice === '2' || choice === '7' || choice === '8') {
 				if (!config) {
 					log.warn(t.menu.signInFirst)
 				} else if (choice === '1') {
@@ -154,6 +155,23 @@ export async function menu({ configPath, debug, lang, input = process.stdin, out
 					await cancellable('Shutdown requested', signal => collect(config, configPath, signal, log))
 				} else if (choice === '2') {
 					await cancellable('Cancelled', signal => listBadges(config, signal, log))
+				} else if (choice === '8') {
+					const tasks = await cancellable('Cancelled', signal => listBadges(config, signal, log, true))
+
+					if (!tasks.length) continue
+
+					const answer = await ask(t.menu.selectBadge(tasks.length), input, output)
+					const index = Number(answer)
+
+					if (answer === null || answer === '0') continue
+					if (!Number.isSafeInteger(index) || index < 1 || index > tasks.length) {
+						log.warn(t.menu.unknownChoice)
+
+						continue
+					}
+
+					log.info(t.menu.stopHint)
+					await cancellable('Shutdown requested', signal => collect(config, configPath, signal, log, tasks[index - 1]!.key))
 				} else {
 					await cancellable('Cancelled', signal => badgePage(config, join(dirname(configPath), 'badges.html'), signal, log))
 				}

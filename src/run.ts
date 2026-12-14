@@ -13,7 +13,7 @@ import { renderPage } from './page.ts'
 import type { BadgeDetails, Campaign, Config, Task } from './types.ts'
 
 // runs one action until Ctrl+C, SIGTERM or a supervisor 'shutdown' message cancels it; a cancelled action throws the reason
-export async function cancellable(reason: string, action: (signal: AbortSignal) => Promise<void>) {
+export async function cancellable<T>(reason: string, action: (signal: AbortSignal) => Promise<T>): Promise<T> {
 	const controller = new AbortController()
 	const stop = () => controller.abort(Object.assign(new Error(reason), { cancelled: true }))
 	const onMessage = (message: unknown) => {
@@ -25,7 +25,7 @@ export async function cancellable(reason: string, action: (signal: AbortSignal) 
 	process.on('message', onMessage)
 
 	try {
-		await action(controller.signal)
+		return await action(controller.signal)
 	} catch (error) {
 		throw controller.signal.aborted ? controller.signal.reason : error
 	} finally {
@@ -120,12 +120,13 @@ function eligible(task: Task) {
 	}
 }
 
-export async function listBadges(config: Config, signal: AbortSignal, log: Logger) {
+export async function listBadges(config: Config, signal: AbortSignal, log: Logger, selectable = false): Promise<Task[]> {
 	const viewing = (task: Task) => task.minutes + ' ' + t.min + (task.days ? t.perDay(task.days) : '')
 	const { now, tasks, upcoming, skipped } = await loadBadges(config, signal, log)
 
 	console.table(
-		tasks.map(task => ({
+		tasks.map((task, index) => ({
+			...(selectable ? { [t.columns.selection]: index + 1 } : {}),
 			[t.columns.title]: task.title,
 			[t.columns.viewing]: viewing(task),
 			[t.columns.progress]: progress(task),
@@ -150,10 +151,12 @@ export async function listBadges(config: Config, signal: AbortSignal, log: Logge
 	}
 
 	log.debug(`[CATALOG] Refreshed | Available: ${tasks.length} | Skipped: ${skipped.length}`)
+
+	return tasks
 }
 
 // collects until the signal aborts, then saves the state and returns
-export async function collect(config: Config, configPath: string, signal: AbortSignal, log: Logger) {
+export async function collect(config: Config, configPath: string, signal: AbortSignal, log: Logger, selectedBadgeKey?: string) {
 	const statePath = configPath + '.state.json'
 	const state = await loadState(statePath, config.id)
 	const collector = new Collector({
@@ -161,6 +164,7 @@ export async function collect(config: Config, configPath: string, signal: AbortS
 		signal,
 		twitch: new Twitch(config, signal, log),
 		state,
+		selectedBadgeKey,
 		save: value => saveState(statePath, value),
 		log
 	})
@@ -177,6 +181,8 @@ export async function collect(config: Config, configPath: string, signal: AbortS
 			try {
 				delay = await collector.step()
 				failures = 0
+
+				if (collector.selectedBadgeCollected) break
 			} catch (error) {
 				if (!(error instanceof Error)) throw error
 
