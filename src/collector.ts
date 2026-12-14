@@ -8,6 +8,7 @@ interface CollectorOptions {
 	signal?: AbortSignal | undefined
 	twitch: Pick<Twitch, 'globalBadges' | 'badges' | 'inventory' | 'discoverRewards' | 'selectStream' | 'dropProgress' | 'watch' | 'playback'>
 	state: CollectorState
+	selectedBadgeKey?: string | undefined
 	save: (state: CollectorState) => Promise<void>
 	log?: Logger
 	now?: () => number
@@ -153,6 +154,8 @@ export class Collector {
 	signal: AbortSignal | undefined
 	twitch: CollectorOptions['twitch']
 	state: CollectorState
+	selectedBadgeKey: string | undefined
+	selectedBadgeCollected = false
 	save: CollectorOptions['save']
 	log: Logger
 	now: () => number
@@ -172,11 +175,21 @@ export class Collector {
 	waitingSelections = new Set<string>()
 	windowNotices = new Set<string>()
 	catalogMessage = ''
-	constructor({ config, signal, twitch, state, save, log = createLogger({ token: config.token }), now = Date.now }: CollectorOptions) {
+	constructor({
+		config,
+		signal,
+		twitch,
+		state,
+		selectedBadgeKey,
+		save,
+		log = createLogger({ token: config.token }),
+		now = Date.now
+	}: CollectorOptions) {
 		this.config = config
 		this.signal = signal
 		this.twitch = twitch
 		this.state = state
+		this.selectedBadgeKey = selectedBadgeKey
 		this.save = save
 		this.log = log
 		this.now = now
@@ -493,22 +506,33 @@ export class Collector {
 			return this.idle(t.loading)
 		}
 
+		if (this.selectedBadgeKey && this.owned.has(this.selectedBadgeKey)) {
+			if (this.active?.task.key === this.selectedBadgeKey) await this.finish('earned', now)
+			else this.log.success((this.globals.get(this.selectedBadgeKey)?.title ?? this.selectedBadgeKey) + ' | ' + t.badgeEarned)
+
+			this.selectedBadgeCollected = true
+
+			return 0
+		}
+
 		if (this.active && this.owned.has(this.active.task.key)) {
 			await this.finish('earned', now)
 
 			return 0
 		}
 
-		const { tasks } = buildTasks(this.catalog, this.owned, now, this.globals, this.dropCampaigns, this.discovered)
+		const { tasks: allTasks } = buildTasks(this.catalog, this.owned, now, this.globals, this.dropCampaigns, this.discovered)
 
 		// Twitch remains the source of truth, so attempts of earned, expired or vanished badges are dropped
 		for (const key of Object.keys(this.state.attempts)) {
-			if (key === this.active?.task.key || tasks.some(task => task.key === key)) continue
+			if (key === this.active?.task.key || allTasks.some(task => task.key === key)) continue
 
 			delete this.state.attempts[key]
 			// a paused or fully watched badge may arrive while another one is viewed
 			if (this.owned.has(key)) this.log.success((this.globals.get(key)?.title ?? key) + ' | ' + t.badgeEarned)
 		}
+
+		const tasks = this.selectedBadgeKey ? allTasks.filter(task => task.key === this.selectedBadgeKey) : allTasks
 
 		if (this.active) {
 			const task = tasks.find(task => task.key === this.active!.task.key)

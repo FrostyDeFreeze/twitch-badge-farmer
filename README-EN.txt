@@ -13,13 +13,14 @@ Windows and macOS: double-click badge-farmer.exe (on macOS, badge-farmer).
 Linux: run ./badge-farmer in a terminal in the program folder.
 A menu opens. Type an item number and press Enter:
 
-[1] Start collecting badges
+[1] Collect all available badges
 [2] Available badges
 [3] Sign in to Twitch
 [4] Sign out
 [5] Русский
 [6] Check for updates
 [7] Badges in the browser, with pictures
+[8] Select and collect one badge
 [0] Exit
 
 If Windows says "Windows protected your PC", choose "More info", then "Run anyway".
@@ -36,7 +37,8 @@ A config.json file appears next to the program. Never share it: it holds your to
 3. COLLECTING
 
 Choose 2 to see available badges and the progress on each, or 7 for a page with pictures.
-Choose 1 to start collecting. Keep the window open while it collects.
+Choose 1 to collect all available badges, or 8 to choose one badge to collect.
+Keep the window open while it collects.
 Ctrl+C stops collecting and returns to the menu.
 
 
